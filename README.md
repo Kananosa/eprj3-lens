@@ -6,13 +6,13 @@
 
 ## 安装
 
-需要 Node.js 18+，无第三方依赖。
+需要 Node.js 18+，无第三方依赖。免安装直接跑：
 
 ```bash
-git clone https://github.com/Kananosa/eprj3-lens.git
-cd eprj3-lens
-npm link   # 可选：把 eprj3-lens 命令装到 PATH
+npx github:Kananosa/eprj3-lens review
 ```
+
+也可以 clone 后 `npm link` 把 `eprj3-lens` 命令装到 PATH。
 
 ## 用法
 
