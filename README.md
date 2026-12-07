@@ -15,11 +15,12 @@ EPRJ3 Lens 把两个版本的嘉立创EDA `.eprj3` 工程转换成可读、可�
 - 识别 PCB 器件移动、旋转、换层和删除；
 - 汇总 BOM 变化；
 - 输出 Markdown 或 JSON 报告；
+- 接受嘉立创EDA CLI 复核结果 JSON（`--verify`），报告呈现两版原理图/PCB DRC、网表规模，并用网表端点交叉核对网络改名/改接结论；无复核数据时明确标未运行；
 - 异常记录返回带文件和行号的结构化错误，不编造 Diff。
 
 尚未完成：
 
-- 通过嘉立创EDA桌面版 CLI 打开工程并运行 DRC、导出网表/BOM 复核；
+- BOM 导出复核（DRC 与网表复核已接入，见下）；
 - 用报名练习的 555 呼吸灯板和另一块真实小板做受控改版验证；
 - 演示视频与最终提交材料。
 
@@ -52,6 +53,12 @@ node ./src/cli.js diff <旧工程目录> <新工程目录> --format json --out r
 
 ```bash
 node ./src/cli.js inspect <工程目录>
+```
+
+带 EDA CLI 复核结果运行（复核 JSON 由桌面版 CLI 运行 DRC、导出网表后生成）：
+
+```bash
+node ./src/cli.js diff <旧工程> <新工程> --verify <复核结果.json>
 ```
 
 在 CI 中按风险等级失败：
@@ -89,7 +96,8 @@ npm test
 | 网络改名/改接识别 | 已完成 MVP | 内置样例测试；真实工程待复核 |
 | PCB 位置/旋转/层/删除 Diff | 已完成 MVP | 内置样例测试 |
 | AI 风险解释引用 Diff 条目 | Skill 已定义工作流 | 待真实工程评审记录 |
-| 嘉立创EDA CLI DRC/网表/BOM 复核 | 未完成 | 待桌面客户端与 555 练习板 |
+| 嘉立创EDA CLI DRC/网表复核 | 已完成 | 555 练习板与受控改版副本真实运行：原工程原理图 DRC 0 error/2 warning、PCB DRC 0/0；副本 PCB DRC 17 error；网表交叉核对确认 TIMING 改名与 LED_K 改接 GND |
+| BOM 导出复核 | 未完成 | 待接入 |
 | 异常与无语义变化处理 | 已完成 MVP | 自动化测试 |
 
 ## 模型记录

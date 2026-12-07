@@ -142,3 +142,49 @@ test('原理图网络标签计数变化被报告（改名/改接痕迹）', asyn
   assert.ok(labelItems.some((item) => item.subject === 'TIMING' && item.summary.includes('2 变为 0')));
   assert.ok(labelItems.some((item) => item.subject === 'TIMING_NODE' && item.summary.includes('0 变为 2')));
 });
+
+test('EDA CLI 复核：网表交叉核对确认改名与改接', async () => {
+  const verification = {
+    source: '嘉立创EDA桌面版 CLI',
+    checkedAt: '2026-12-07T13:28:34+08:00',
+    old: {
+      project: '旧工程',
+      schDrc: { errors: 0, warnings: 2, rules: { SHOWDANDLING: 1, CHECKFLOATPIN: 1 } },
+      pcbDrc: { errors: 0, warnings: 0 },
+      netlist: { components: 21, nets: { TIMING: ['C2.1', 'R7.2'], LED_K: ['LED1.2', 'R9.1'], GND: ['C1.2'] } },
+    },
+    new: {
+      project: '新工程',
+      schDrc: { errors: 0, warnings: 4 },
+      pcbDrc: { errors: 17, warnings: 0, groups: { 'Connection Error': 12 } },
+      netlist: { components: 21, nets: { TIMING_NODE: ['C2.1', 'R7.2'], LED_K: ['R9.1'], GND: ['C1.2', 'LED1.2'] } },
+    },
+  };
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-'));
+  const make = (nets) => [
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"sch-uuid-1"}|',
+    '{"type":"META","ticket":2,"id":"META"}||{"title":"P1"}|',
+    ...nets.map((net, i) => `{"type":"ATTR","ticket":${20 + i},"id":"a-net-${i}"}||{"key":"NET","value":"${net}","parentId":"flag-${i}"}|`),
+    '',
+  ].join('\n');
+  const oldFile = path.join(temp, 'a.epru');
+  const newFile = path.join(temp, 'b.epru');
+  await writeFile(oldFile, make(['TIMING', 'TIMING', 'LED_K', 'LED_K', 'GND']), 'utf8');
+  await writeFile(newFile, make(['TIMING_NODE', 'TIMING_NODE', 'LED_K', 'GND', 'GND']), 'utf8');
+
+  const result = await diffProjects(oldFile, newFile, { verification });
+  assert.equal(result.verification.status, 'done');
+  assert.equal(result.verification.new.pcbDrc.errors, 17);
+  const checks = result.verification.crossChecks;
+  assert.ok(checks.some((check) => check.status === 'confirmed' && check.evidence.includes('TIMING 改名')));
+  assert.ok(checks.some((check) => check.status === 'confirmed' && check.evidence.includes('LED1.2 → GND')));
+});
+
+test('无复核数据时仍标 not-run，非法复核数据报错', async () => {
+  const result = await diffProjects(base, changed);
+  assert.equal(result.verification.status, 'not-run');
+  await assert.rejects(
+    () => diffProjects(base, changed, { verification: { old: {}, new: {} } }),
+    /复核文件/,
+  );
+});

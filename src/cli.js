@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { diffProjects, inspectProject, ProjectParseError } from './index.js';
 import { renderMarkdown, renderParseErrors } from './report.js';
 
@@ -12,6 +12,7 @@ const HELP = `EPRJ3 Lens — 嘉立创EDA .eprj3 工程语义 Diff
 选项：
   --format markdown|json   输出格式，默认 markdown
   --out <文件>             写入文件而不是标准输出
+  --verify <文件>          嘉立创EDA CLI 复核结果 JSON（DRC/网表），报告将呈现复核与交叉核对结论
   --fail-on high|medium|low|none
                            达到指定风险等级时以退出码 1 结束，默认 none
   -h, --help               显示帮助
@@ -19,12 +20,13 @@ const HELP = `EPRJ3 Lens — 嘉立创EDA .eprj3 工程语义 Diff
 
 function parseArgs(argv) {
   const positional = [];
-  const options = { format: 'markdown', out: null, failOn: 'none' };
+  const options = { format: 'markdown', out: null, failOn: 'none', verify: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--format') options.format = argv[++index];
     else if (arg === '--out') options.out = argv[++index];
     else if (arg === '--fail-on') options.failOn = argv[++index];
+    else if (arg === '--verify') options.verify = argv[++index];
     else if (arg === '-h' || arg === '--help') options.help = true;
     else positional.push(arg);
   }
@@ -59,7 +61,11 @@ async function main() {
 
   if (command === 'diff') {
     if (args.length !== 2) throw new Error('diff 需要旧工程和新工程两个路径');
-    const result = await diffProjects(args[0], args[1]);
+    let verification = null;
+    if (options.verify) {
+      verification = JSON.parse(await readFile(options.verify, 'utf8'));
+    }
+    const result = await diffProjects(args[0], args[1], { verification });
     const text = options.format === 'json'
       ? JSON.stringify(result, null, 2)
       : renderMarkdown(result);

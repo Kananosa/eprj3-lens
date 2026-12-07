@@ -1,8 +1,10 @@
 import { parseProject, ProjectParseError } from './parse.js';
 import { buildModel } from './model.js';
 import { diffModels } from './diff.js';
+import { applyVerification, normalizeVerification, crossCheckNets } from './verify.js';
 
 export { parseProject, ProjectParseError, buildModel, diffModels };
+export { applyVerification, normalizeVerification, crossCheckNets };
 export { renderMarkdown, renderParseErrors } from './report.js';
 
 export async function inspectProject(projectPath) {
@@ -17,10 +19,12 @@ export async function inspectProject(projectPath) {
   };
 }
 
-export async function diffProjects(oldPath, newPath) {
+export async function diffProjects(oldPath, newPath, options = {}) {
   const [oldProject, newProject] = await Promise.all([
     parseProject(oldPath),
     parseProject(newPath),
   ]);
-  return diffModels(buildModel(oldProject), buildModel(newProject));
+  const result = diffModels(buildModel(oldProject), buildModel(newProject));
+  if (options.verification) applyVerification(result, options.verification);
+  return result;
 }
