@@ -1,6 +1,82 @@
 // EDA CLI 复核结果接入：复核数据由嘉立创EDA桌面版 CLI（或 MCP invoke）
-// 在真实工程上运行 DRC / 导出网表后生成 JSON，Lens 只做校验与交叉核对，
+// 在真实工程上运行 DRC / 导出网表与 BOM 后生成 JSON，Lens 只做校验与交叉核对，
 // 不自行编造复核结论。没有复核文件时报告仍标 not-run。
+
+// 解析桌面版 getBomFile 导出的 BOM 文本。扩展名是 .csv，实际内容为
+// 制表符分隔（2026-12-07 真实导出验证）；同时兼容逗号分隔与带引号字段。
+export function parseBomCsv(text) {
+  if (typeof text !== 'string' || !text.trim()) throw new Error('BOM 导出内容为空');
+  const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim());
+  const delimiter = rows[0].includes('\t') ? '\t' : ',';
+  const splitRow = (row) => {
+    if (delimiter === '\t') return row.split('\t').map((cell) => cell.trim());
+    const cells = [];
+    let current = '';
+    let quoted = false;
+    for (let i = 0; i < row.length; i += 1) {
+      const ch = row[i];
+      if (quoted && ch === '"' && row[i + 1] === '"') { current += '"'; i += 1; }
+      else if (ch === '"') quoted = !quoted;
+      else if (ch === ',' && !quoted) { cells.push(current.trim()); current = ''; }
+      else current += ch;
+    }
+    cells.push(current.trim());
+    return cells;
+  };
+  const header = splitRow(rows[0]).map((name) => name.toLowerCase());
+  const column = (...names) => header.findIndex((name) => names.includes(name));
+  const index = {
+    quantity: column('quantity', '数量'),
+    comment: column('comment', '注释'),
+    designator: column('designator', '位号'),
+    footprint: column('footprint', '封装'),
+    value: column('value', '值'),
+    manufacturerPart: column('manufacturer part', '制造商料号'),
+    supplierPart: column('supplier part', '供应商料号', '立创料号'),
+  };
+  if (index.designator === -1) throw new Error('BOM 导出缺少 Designator 列，无法复核');
+  const lines = [];
+  for (const row of rows.slice(1)) {
+    const cells = splitRow(row);
+    const designators = (cells[index.designator] ?? '')
+      .split(/[,，\s]+/).map((item) => item.trim()).filter(Boolean).sort();
+    if (designators.length === 0) continue;
+    const quantity = index.quantity >= 0 ? Number.parseInt(cells[index.quantity], 10) : NaN;
+    lines.push({
+      quantity: Number.isInteger(quantity) ? quantity : designators.length,
+      comment: index.comment >= 0 ? cells[index.comment] || null : null,
+      designators,
+      footprint: index.footprint >= 0 ? cells[index.footprint] || null : null,
+      value: index.value >= 0 ? cells[index.value] || null : null,
+      manufacturerPart: index.manufacturerPart >= 0 ? cells[index.manufacturerPart] || null : null,
+      supplierPart: index.supplierPart >= 0 ? cells[index.supplierPart] || null : null,
+    });
+  }
+  if (lines.length === 0) throw new Error('BOM 导出没有器件行');
+  return lines;
+}
+
+function normalizeBom(raw, label) {
+  if (raw === undefined || raw === null) return null;
+  const rawLines = Array.isArray(raw) ? raw : raw.lines;
+  if (!Array.isArray(rawLines)) throw new Error(`复核文件 ${label} BOM 必须是行数组或 { lines: [...] }`);
+  const lines = rawLines.map((line, index) => {
+    if (!isObject(line) || !Array.isArray(line.designators)
+      || line.designators.some((item) => typeof item !== 'string')) {
+      throw new Error(`复核文件 ${label} BOM 第 ${index + 1} 行缺少 designators 字符串数组`);
+    }
+    return {
+      quantity: Number.isInteger(line.quantity) ? line.quantity : line.designators.length,
+      comment: line.comment ?? null,
+      designators: [...line.designators].sort(),
+      footprint: line.footprint ?? null,
+      value: line.value ?? null,
+      manufacturerPart: line.manufacturerPart ?? null,
+      supplierPart: line.supplierPart ?? null,
+    };
+  });
+  return { lines };
+}
 
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -41,6 +117,7 @@ function normalizeSide(raw, label) {
       components: Number.isInteger(raw.netlist.components) ? raw.netlist.components : null,
       nets: normalizedNets,
     },
+    bom: normalizeBom(raw.bom, label),
   };
 }
 
@@ -133,9 +210,77 @@ export function crossCheckNets(items, verification) {
   return checks;
 }
 
+// 用两版导出 BOM 交叉核对 Diff 检出的 BOM 行增删/位号变化。
+// 匹配以位号集合为准（导出 BOM 的分组与 Lens 语义模型分组口径可能不同，
+// 位号集合一致才算确认；对不上标未确认，不硬凑）。
+export function crossCheckBom(items, verification) {
+  const checks = [];
+  if (!verification.old.bom || !verification.new.bom) return checks;
+  const oldLines = verification.old.bom.lines;
+  const newLines = verification.new.bom.lines;
+  const findByRefdes = (lines, refdes) => lines.find(
+    (line) => sameEndpoints(line.designators, [...refdes].sort()),
+  );
+  // Lens 模型封装可能是 0603，导出 BOM 是 R0603/C0603，后缀一致视为相同
+  const sameFootprint = (a, b) => !a || !b || a === b || a.endsWith(b) || b.endsWith(a);
+  const describe = (line) => (line
+    ? `${line.designators.join(', ')}（${line.value ?? line.comment ?? ''} / ${line.footprint ?? ''}${line.supplierPart ? ` / ${line.supplierPart}` : ''}）`
+    : '(无)');
+
+  for (const item of items) {
+    if (item.category === 'bom.removed' && item.before) {
+      const inOld = findByRefdes(oldLines, item.before.refdes);
+      const inNew = findByRefdes(newLines, item.before.refdes);
+      // 同位号分组在新版仍在但参数/封装已变，同样确认旧行被替换
+      const replaced = inNew && (inNew.value !== (item.before.value ?? inNew.value)
+        || !sameFootprint(inNew.footprint, item.before.footprint));
+      checks.push({
+        itemId: item.id,
+        claim: `BOM 行删除：${item.subject}`,
+        status: inOld && (!inNew || replaced) ? 'confirmed' : 'unverified',
+        evidence: inOld && !inNew
+          ? `导出 BOM 旧版有 ${describe(inOld)}，新版无此位号分组`
+          : inOld && replaced
+            ? `导出 BOM 旧版 ${describe(inOld)} → 新版同位号已变为 ${describe(inNew)}`
+            : `导出 BOM 旧版${inOld ? '有' : '无'}此位号分组、新版${inNew ? '仍有' : '无'}，分组口径可能不同，请人工核对`,
+      });
+    } else if (item.category === 'bom.added' && item.after) {
+      const inOld = findByRefdes(oldLines, item.after.refdes);
+      const inNew = findByRefdes(newLines, item.after.refdes);
+      const replaced = inOld && (inOld.value !== (item.after.value ?? inOld.value)
+        || !sameFootprint(inOld.footprint, item.after.footprint));
+      checks.push({
+        itemId: item.id,
+        claim: `BOM 行新增：${item.subject}`,
+        status: inNew && (!inOld || replaced) ? 'confirmed' : 'unverified',
+        evidence: inNew && !inOld
+          ? `导出 BOM 新版有 ${describe(inNew)}，旧版无此位号分组`
+          : inNew && replaced
+            ? `导出 BOM 新版 ${describe(inNew)}，旧版同位号为 ${describe(inOld)}`
+            : `导出 BOM 新版${inNew ? '有' : '无'}此位号分组、旧版${inOld ? '已有' : '无'}，分组口径可能不同，请人工核对`,
+      });
+    } else if (item.category === 'bom.changed' && item.before && item.after) {
+      const inOld = findByRefdes(oldLines, item.before.refdes);
+      const inNew = findByRefdes(newLines, item.after.refdes);
+      checks.push({
+        itemId: item.id,
+        claim: `BOM 行位号变化：${item.subject}`,
+        status: inOld && inNew ? 'confirmed' : 'unverified',
+        evidence: inOld && inNew
+          ? `导出 BOM 旧版 ${describe(inOld)} → 新版 ${describe(inNew)}`
+          : '导出 BOM 位号分组与 Diff 结论对不上，分组口径可能不同，请人工核对',
+      });
+    }
+  }
+  return checks;
+}
+
 export function applyVerification(result, rawVerification) {
   const verification = normalizeVerification(rawVerification);
-  const crossChecks = crossCheckNets(result.items, verification);
+  const crossChecks = [
+    ...crossCheckNets(result.items, verification),
+    ...crossCheckBom(result.items, verification),
+  ];
   result.verification = {
     status: 'done',
     source: verification.source,
@@ -143,7 +288,7 @@ export function applyVerification(result, rawVerification) {
     old: verification.old,
     new: verification.new,
     crossChecks,
-    note: '复核数据来自嘉立创EDA CLI 在真实工程上的 DRC 与网表导出；交叉核对结论由 Lens 对比两版网表端点得出。',
+    note: '复核数据来自嘉立创EDA CLI 在真实工程上的 DRC、网表与 BOM 导出；交叉核对结论由 Lens 对比两版网表端点与 BOM 位号分组得出。',
   };
   return result;
 }

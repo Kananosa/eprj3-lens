@@ -1,10 +1,17 @@
 import { parseProject, ProjectParseError } from './parse.js';
 import { buildModel } from './model.js';
 import { diffModels } from './diff.js';
-import { applyVerification, normalizeVerification, crossCheckNets } from './verify.js';
+import {
+  applyVerification, normalizeVerification, crossCheckNets, crossCheckBom, parseBomCsv,
+} from './verify.js';
 
 export { parseProject, ProjectParseError, buildModel, diffModels };
-export { applyVerification, normalizeVerification, crossCheckNets };
+export {
+  applyVerification, normalizeVerification, crossCheckNets, crossCheckBom, parseBomCsv,
+};
+export {
+  collectVerification, collectWithExports, extractEpruFromEpro2,
+} from './collect.js';
 export { renderMarkdown, renderParseErrors } from './report.js';
 
 export async function inspectProject(projectPath) {

@@ -15,12 +15,12 @@ EPRJ3 Lens 把两个版本的嘉立创EDA `.eprj3` 工程转换成可读、可�
 - 识别 PCB 器件移动、旋转、换层和删除；
 - 汇总 BOM 变化；
 - 输出 Markdown 或 JSON 报告；
-- 接受嘉立创EDA CLI 复核结果 JSON（`--verify`），报告呈现两版原理图/PCB DRC、网表规模，并用网表端点交叉核对网络改名/改接结论；无复核数据时明确标未运行；
+- 接受嘉立创EDA CLI 复核结果 JSON（`--verify`），报告呈现两版原理图/PCB DRC、网表与 BOM 规模，并用网表端点和导出 BOM 位号分组交叉核对网络改名/改接与 BOM 增删结论；无复核数据时明确标未运行；
+- 一键复核 `review` 命令：经桌面版 MCP 自动采集两版 DRC/网表/BOM（可选自动导出两版工程文件），与语义 Diff 一起出报告；
 - 异常记录返回带文件和行号的结构化错误，不编造 Diff。
 
 尚未完成：
 
-- BOM 导出复核（DRC 与网表复核已接入，见下）；
 - 用报名练习的 555 呼吸灯板和另一块真实小板做受控改版验证；
 - 演示视频与最终提交材料。
 
@@ -55,10 +55,19 @@ node ./src/cli.js diff <旧工程目录> <新工程目录> --format json --out r
 node ./src/cli.js inspect <工程目录>
 ```
 
-带 EDA CLI 复核结果运行（复核 JSON 由桌面版 CLI 运行 DRC、导出网表后生成）：
+带 EDA CLI 复核结果运行（复核 JSON 由桌面版 CLI 运行 DRC、导出网表与 BOM 后生成）：
 
 ```bash
 node ./src/cli.js diff <旧工程> <新工程> --verify <复核结果.json>
+```
+
+一键复核（前置：桌面版已运行并登录，`lceda-pro --mcp http --port 3030` 可达）：
+
+```bash
+# 已有两版工程文件，只自动采集复核数据
+node ./src/cli.js review <旧工程> <新工程> --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --verify-out verify.json
+# 自动导出两版工程文件 + 采集复核 + Diff + 报告，一步完成
+node ./src/cli.js review --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --export-dir ./review-export --out report.md
 ```
 
 在 CI 中按风险等级失败：
@@ -97,7 +106,7 @@ npm test
 | PCB 位置/旋转/层/删除 Diff | 已完成 MVP | 内置样例测试 |
 | AI 风险解释引用 Diff 条目 | Skill 已定义工作流 | 待真实工程评审记录 |
 | 嘉立创EDA CLI DRC/网表复核 | 已完成 | 555 练习板与受控改版副本真实运行：原工程原理图 DRC 0 error/2 warning、PCB DRC 0/0；副本 PCB DRC 17 error；网表交叉核对确认 TIMING 改名与 LED_K 改接 GND |
-| BOM 导出复核 | 未完成 | 待接入 |
+| BOM 导出复核 | 已完成 | 555 原工程与副本真实导出 BOM（各 16 行/21 器件），交叉核对确认 R7 100kΩ→47kΩ 的 BOM 行增删；C3 仅改 Supplier Footprint 属性，导出 BOM 未变，如实未报 |
 | 异常与无语义变化处理 | 已完成 MVP | 自动化测试 |
 
 ## 模型记录

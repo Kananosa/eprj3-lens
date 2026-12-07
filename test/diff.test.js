@@ -4,7 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { diffProjects, ProjectParseError } from '../src/index.js';
+import {
+  diffProjects, ProjectParseError, parseBomCsv, extractEpruFromEpro2, collectVerification,
+} from '../src/index.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const base = path.join(root, '..', 'examples', 'base');
@@ -246,4 +248,113 @@ test('原理图引脚级推断：改名与改接按引脚判定，NC 脚标不�
   assert.ok(inspected.schPinUncertain.some(
     (item) => item.endpoint === 'R9.2' && item.reason === 'no-wire',
   ));
+});
+
+test('BOM 导出解析：桌面版 TSV 内容与逗号 CSV 均可读', () => {
+  const tsv = 'No.\tQuantity\tComment\tDesignator\tFootprint\tValue\tManufacturer Part\tManufacturer\tSupplier Part\tSupplier\n'
+    + '1\t2\t10kΩ\tR6,R8\tR0603\t10kΩ\t0603WAF1002T5E\tUNI-ROYAL\tC25804\tLCSC\n'
+    + '2\t1\tKT-0603R\tLED1\tLED-SMD_L1.6-W0.8-R-RD\t\tKT-0603R\tKENTO\tC2286\tLCSC\n';
+  const lines = parseBomCsv(tsv);
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines[0].designators, ['R6', 'R8']);
+  assert.equal(lines[0].quantity, 2);
+  assert.equal(lines[0].supplierPart, 'C25804');
+  assert.equal(lines[1].value, null);
+  const csv = 'Quantity,Designator,Footprint,Value,Supplier Part\n1,"R1,R2",R0603,5.1k,C23186\n';
+  assert.deepEqual(parseBomCsv(csv)[0].designators, ['R1', 'R2']);
+  assert.throws(() => parseBomCsv(''), /为空/);
+  assert.throws(() => parseBomCsv('A\tB\n1\t2\n'), /Designator/);
+});
+
+test('BOM 复核：导出 BOM 交叉核对增删行', async () => {
+  const side = (bomLines) => ({
+    schDrc: { errors: 0, warnings: 0 },
+    pcbDrc: { errors: 0, warnings: 0 },
+    netlist: { components: 2, nets: {} },
+    bom: { lines: bomLines },
+  });
+  const verification = {
+    old: side([
+      { quantity: 1, designators: ['R7'], footprint: 'R0603', value: '10k', supplierPart: null },
+      { quantity: 1, designators: ['C4'], footprint: 'C0603', value: '100nF', supplierPart: null },
+    ]),
+    new: side([
+      { quantity: 1, designators: ['R7'], footprint: 'R0603', value: '4.7k', supplierPart: null },
+      { quantity: 1, designators: ['C4'], footprint: 'C0805', value: '100nF', supplierPart: null },
+    ]),
+  };
+  const result = await diffProjects(base, changed, { verification });
+  const bomChecks = result.verification.crossChecks.filter((check) => check.claim.startsWith('BOM'));
+  assert.equal(bomChecks.length, 4);
+  assert.ok(bomChecks.every((check) => check.status === 'confirmed'));
+  assert.equal(result.verification.old.bom.lines.length, 2);
+});
+
+test('一键采集：mock MCP 串起 DRC/网表/BOM 并切回旧工程', async () => {
+  const calls = [];
+  const sideData = (uuid) => ({
+    project: uuid,
+    projectUuid: uuid,
+    schDrc: { errors: 0, warnings: 1, rules: {} },
+    pcbDrc: { errors: 0, warnings: 0, groups: {} },
+    netlist: { components: 1, nets: { GND: ['R1.2'] } },
+    bomCsv: 'Quantity\tDesignator\tFootprint\tValue\tSupplier Part\n1\tR1\tR0603\t10k\tC1\n',
+  });
+  const fetchImpl = async (url, init) => {
+    const payload = JSON.parse(init.body);
+    const respond = (result) => ({
+      ok: true,
+      headers: { get: () => 'mcp-session-1' },
+      text: async () => JSON.stringify({ jsonrpc: '2.0', id: payload.id, result }),
+    });
+    if (payload.method === 'initialize') return respond({ serverInfo: { name: 'mock' } });
+    if (payload.method === 'notifications/initialized') {
+      return { ok: true, headers: { get: () => null }, text: async () => '' };
+    }
+    const { path: cliPath, input } = payload.params.arguments;
+    calls.push(cliPath);
+    let data;
+    if (cliPath === 'session.list') {
+      data = [{ sessionId: 's1', status: 'alive', origin: 'user' }];
+    } else if (input.code.includes('getBomFile')) {
+      data = sideData(input.args.projectUuid);
+    } else {
+      data = true;
+    }
+    return respond({ content: [{ type: 'text', text: JSON.stringify({ ok: true, path: cliPath, data }) }] });
+  };
+  const verification = await collectVerification({ oldUuid: 'old-uuid', newUuid: 'new-uuid', fetchImpl });
+  assert.equal(verification.old.bom.lines[0].designators[0], 'R1');
+  assert.equal(verification.new.projectUuid, 'new-uuid');
+  assert.deepEqual(calls, ['session.list', 'invoke', 'invoke', 'invoke']);
+});
+
+test('导出工程 zip 中提取 .epru 条目', async () => {
+  const { deflateRawSync } = await import('node:zlib');
+  const content = Buffer.from('{"type":"DOCHEAD"}||{"docType":"SCH_PAGE"}|\n', 'utf8');
+  const compressed = deflateRawSync(content);
+  const name = Buffer.from('Demo.epru', 'utf8');
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(content.length, 22);
+  local.writeUInt16LE(name.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(content.length, 24);
+  central.writeUInt16LE(name.length, 28);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(central.length + name.length, 12);
+  eocd.writeUInt32LE(local.length + name.length + compressed.length, 16);
+  const zip = Buffer.concat([local, name, compressed, central, name, eocd]);
+  const extracted = extractEpruFromEpro2(zip);
+  assert.equal(extracted.name, 'Demo.epru');
+  assert.equal(extracted.content.toString('utf8'), content.toString('utf8'));
+  assert.throws(() => extractEpruFromEpro2(Buffer.from('not a zip')), /zip/);
 });

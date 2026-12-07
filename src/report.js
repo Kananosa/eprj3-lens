@@ -17,11 +17,14 @@ function renderVerification(verification) {
   for (const [label, side] of [['旧工程', verification.old], ['新工程', verification.new]]) {
     const netCount = Object.keys(side.netlist.nets).length;
     const endpointCount = Object.values(side.netlist.nets).reduce((sum, pins) => sum + pins.length, 0);
-    lines.push(`- ${label}${side.project ? `（${side.project}）` : ''}：原理图 DRC ${drcText(side.schDrc)}；PCB DRC ${drcText(side.pcbDrc)}；网表 ${netCount} 个网络 / ${endpointCount} 个端点${side.netlist.components !== null ? ` / ${side.netlist.components} 个器件` : ''}`);
+    const bomText = side.bom
+      ? `；BOM ${side.bom.lines.length} 行 / ${side.bom.lines.reduce((sum, line) => sum + line.quantity, 0)} 个器件`
+      : '；BOM 未导出';
+    lines.push(`- ${label}${side.project ? `（${side.project}）` : ''}：原理图 DRC ${drcText(side.schDrc)}；PCB DRC ${drcText(side.pcbDrc)}；网表 ${netCount} 个网络 / ${endpointCount} 个端点${side.netlist.components !== null ? ` / ${side.netlist.components} 个器件` : ''}${bomText}`);
   }
   lines.push('');
   if (verification.crossChecks.length > 0) {
-    lines.push('### 网表交叉核对', '');
+    lines.push('### 网表 / BOM 交叉核对', '');
     for (const check of verification.crossChecks) {
       lines.push(`- [${check.itemId}] ${check.claim}：**${CHECK_STATUS_LABEL[check.status] ?? check.status}**。${check.evidence}`);
     }

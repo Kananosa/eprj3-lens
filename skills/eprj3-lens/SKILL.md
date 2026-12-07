@@ -30,7 +30,15 @@ lceda-pro --help
 
 国际版可执行文件名为 `easyeda-pro`。不要写死未经本机版本确认的命令参数或扩展 API 签名。
 
-复核流程：用 CLI 在两版工程上分别运行原理图 DRC、PCB DRC 并导出网表，整理成复核 JSON（`old`/`new` 各含 `schDrc`、`pcbDrc` 的 errors/warnings 与 `netlist.nets` 网络端点），再以 `--verify <复核结果.json>` 运行 Diff。报告会呈现 DRC 结果并用网表端点交叉核对网络改名/改接；引用复核结论时注明其状态（已确认/未确认）。
+优先用一键复核（桌面版已运行并登录、MCP 可达时）：
+
+```bash
+node ./src/cli.js review --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --export-dir ./review-export --verify-out verify.json --out report.md
+```
+
+它自动导出两版工程、运行原理图/PCB DRC、导出网表与 BOM、生成复核 JSON 并出报告；采集结束切回旧工程。MCP 不可达时明确报错，不要编造复核结论。
+
+手动流程：用 CLI 在两版工程上分别运行原理图 DRC、PCB DRC 并导出网表与 BOM（BOM 导出要求原理图页处于打开状态），整理成复核 JSON（`old`/`new` 各含 `schDrc`、`pcbDrc` 的 errors/warnings、`netlist.nets` 网络端点与 `bom.lines` 位号分组），再以 `--verify <复核结果.json>` 运行 Diff。报告会呈现 DRC 结果并用网表端点和 BOM 分组交叉核对；引用复核结论时注明其状态（已确认/未确认）。
 
 ## 隐私
 
