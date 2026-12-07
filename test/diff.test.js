@@ -593,3 +593,69 @@ test('HTML 高亮报告：左清单右板图，增删移改标记齐全', async 
   assert.doesNotMatch(html, /https?:\/\//);
   assert.match(html, /复核清单/);
 });
+
+import { createGuiServer } from '../src/index.js';
+
+test('本地网页 GUI：页面/状态/token/按钮动作/报告', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-gui-'));
+  const calls = [];
+  const runCommand = async (args) => {
+    calls.push(args);
+    const outIndex = args.indexOf('--out');
+    if (outIndex !== -1) await writeFile(args[outIndex + 1], '<!DOCTYPE html><title>报告</title>');
+    return { ok: true, output: '完成', error: null };
+  };
+  const server = createGuiServer({ cwd: temp, runCommand });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const page = await (await fetch(`${baseUrl}/`)).text();
+    assert.match(page, /首次：存基线/);
+    assert.match(page, /评审当前版/);
+    assert.match(page, /更新基线/);
+    const token = page.match(/const token = "([0-9a-f]+)"/)[1];
+
+    let status = await (await fetch(`${baseUrl}/api/status`)).json();
+    assert.equal(status.initialized, false);
+
+    // 无 token 的 POST 被拒（防其他网站借浏览器发请求）
+    const denied = await fetch(`${baseUrl}/api/init`, { method: 'POST', body: '{}' });
+    assert.equal(denied.status, 403);
+    assert.equal(calls.length, 0);
+
+    // 没基线时 review 直接报错，不跑命令
+    const early = await fetch(`${baseUrl}/api/review`, {
+      method: 'POST', headers: { 'x-lens-token': token }, body: '{}',
+    });
+    assert.equal(early.status, 500);
+    assert.match((await early.json()).error, /先点「首次：存基线」/);
+
+    // init 按钮透传 --force
+    const init = await fetch(`${baseUrl}/api/init`, {
+      method: 'POST', headers: { 'x-lens-token': token }, body: JSON.stringify({ force: true }),
+    });
+    assert.equal(init.status, 200);
+    assert.deepEqual(calls.at(-1), ['init', '--force']);
+
+    // 有配置后 review 生成 HTML 报告并可经 /report 呈现
+    await saveConfig(temp, defaultConfig({ projectUuid: 'uuid-1', projectName: '演示工程' }));
+    status = await (await fetch(`${baseUrl}/api/status`)).json();
+    assert.equal(status.initialized, true);
+    assert.equal(status.projectName, '演示工程');
+    const review = await fetch(`${baseUrl}/api/review`, {
+      method: 'POST', headers: { 'x-lens-token': token }, body: '{}',
+    });
+    assert.equal(review.status, 200);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['review', '--format', 'html']);
+    const report = await (await fetch(`${baseUrl}/report`)).text();
+    assert.match(report, /<title>报告<\/title>/);
+
+    const snapshot = await fetch(`${baseUrl}/api/snapshot`, {
+      method: 'POST', headers: { 'x-lens-token': token }, body: '{}',
+    });
+    assert.equal(snapshot.status, 200);
+    assert.deepEqual(calls.at(-1), ['snapshot']);
+  } finally {
+    server.close();
+  }
+});

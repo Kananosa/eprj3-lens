@@ -16,6 +16,7 @@ export {
 export { renderMarkdown, renderParseErrors } from './report.js';
 export { renderHtml } from './html.js';
 export { extractBoard } from './board.js';
+export { createGuiServer, startGui } from './gui.js';
 
 export async function inspectProject(projectPath) {
   const project = await parseProject(projectPath);

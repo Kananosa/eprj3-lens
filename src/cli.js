@@ -7,6 +7,7 @@ import { renderHtml } from './html.js';
 import { collectVerification, collectWithExports, collectSingle, discoverCurrentProject, extractEpruFromEpro2 } from './collect.js';
 import { CONFIG_NAME, defaultConfig, findConfig, loadBaselineVerification, saveBaseline, saveConfig } from './config.js';
 import { headCommit, resolveGitDiffArgs, resolveGitReview, tryRepoRoot } from './git.js';
+import { startGui } from './gui.js';
 
 const HELP = `EPRJ3 Lens — 嘉立创EDA工程语义 Diff 与 AI 评审助手
 
@@ -16,6 +17,7 @@ const HELP = `EPRJ3 Lens — 嘉立创EDA工程语义 Diff 与 AI 评审助手
   eprj3-lens review --update-baseline
                       评审后把当前版存为新基线
   eprj3-lens snapshot 只更新基线，不评审
+  eprj3-lens gui      本地网页 GUI：浏览器点按钮 init/review/snapshot
 
 前置：嘉立创EDA桌面版已运行并登录、工程已打开，
 MCP 没开时程序会自动拉起（--no-autostart 可关）。
@@ -40,6 +42,8 @@ MCP 没开时程序会自动拉起（--no-autostart 可关）。
                            达到指定风险等级时退出码 1，默认 none
   --mcp-url <url>          桌面版 MCP 地址，默认 http://127.0.0.1:3030/
   --no-autostart           MCP 连不上时不自动拉起 lceda-pro
+  --port <端口>            gui：本地服务端口，默认系统分配
+  --no-open                gui：不自动打开浏览器
   -h, --help               显示帮助
 `;
 
@@ -49,7 +53,7 @@ function parseArgs(argv) {
     format: 'markdown', out: null, failOn: 'none', verify: null,
     oldUuid: null, newUuid: null, mcpUrl: null,
     session: null, exportDir: null, verifyOut: null, uuid: null, force: false, updateBaseline: false,
-    project: null, git: false, autostart: true,
+    project: null, git: false, autostart: true, port: 0, open: true,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -69,6 +73,8 @@ function parseArgs(argv) {
     else if (arg === '--project') options.project = argv[++index];
     else if (arg === '--git') options.git = true;
     else if (arg === '--no-autostart') options.autostart = false;
+    else if (arg === '--port') options.port = Number(argv[++index]);
+    else if (arg === '--no-open') options.open = false;
     else if (arg === '-h' || arg === '--help') options.help = true;
     else positional.push(arg);
   }
@@ -92,6 +98,16 @@ async function main() {
   }
   if (!['high', 'medium', 'low', 'none'].includes(options.failOn)) {
     throw new Error(`不支持的 --fail-on 值：${options.failOn}`);
+  }
+
+  if (command === 'gui') {
+    if (args.length !== 0) throw new Error('gui 不接受工程路径，在工程目录里运行即可');
+    if (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535) {
+      throw new Error(`--port 不合法：${options.port}`);
+    }
+    const { url } = await startGui({ port: options.port, open: options.open });
+    process.stdout.write(`EPRJ3 Lens GUI 已启动：${url}\n在浏览器里点按钮操作；Ctrl+C 停止。\n`);
+    return;
   }
 
   if (command === 'inspect') {

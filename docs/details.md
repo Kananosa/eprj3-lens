@@ -16,7 +16,7 @@
 - 一键复核 `review` 命令：经桌面版 MCP 自动采集两版 DRC/网表/BOM（可选自动导出两版工程文件），与语义 Diff 一起出报告；
 - 异常记录返回带文件和行号的结构化错误，不编造 Diff。
 
-555 呼吸灯板受控改版验证已完成（见验收表）。尚未完成：另一块真实小板综合验证、演示视频与最终提交材料。
+555 呼吸灯板受控改版验证已完成（见验收表），演示视频已录制并剪辑。尚未完成：另一块真实小板综合验证。
 
 日常入口是 `init` + 无参数 `review`（配置 `.eprj3-lens.json` + 基线快照 `.eprj3-lens/`）；下面的显式用法不依赖配置。
 
@@ -80,17 +80,44 @@ node ./src/cli.js diff <旧工程目录> <新工程目录> --fail-on high
 
 ## 测试
 
+先 clone 仓库并进入目录（需要 Node.js 18+，无第三方依赖）：
+
+```bash
+git clone https://github.com/Kananosa/eprj3-lens.git
+cd eprj3-lens
+```
+
+### 案例 1：内置样例语义 Diff
+
+```bash
+npm run demo
+```
+
+预期：输出 Markdown 报告，变更总数 15（高 3 / 中 6 / 低 6），包含网络改名、R7.2 改接到 GND、器件参数/封装/BOM 变化、PCB 移动/旋转/换层/删除；EDA CLI 复核标为未运行。
+
+### 案例 2：查看单个工程语义模型
+
+```bash
+node ./src/cli.js inspect examples/base
+```
+
+预期：输出 JSON，工程名为 `DemoBoard`，包含原理图与 PCB 文档、器件和网络摘要。
+
+### 案例 3：生成 HTML 高亮报告
+
+```bash
+node ./src/cli.js diff examples/base examples/changed --format html --out report.html
+```
+
+预期：生成单文件 `report.html`，浏览器离线打开可见左侧变更清单和右侧 PCB 板图，改动高亮、移动箭头、删除打叉、新增标绿。
+
+### 自动化测试
+
 ```bash
 npm test
 ```
 
-当前自动化测试覆盖：
-
-1. 器件参数、封装和 BOM 变化；
-2. 网络改名与改接；
-3. PCB 移动、旋转、换层和删除；
-4. 记录顺序/ticket 噪声过滤；
-5. 截断记录与同 ticket 冲突记录的结构化报错。
+预期：23 个测试全部通过，覆盖器件/BOM/网络/PCB Diff、记录噪声过滤、异常报错、引脚级推断、DRC/网表/BOM 复核、Git 联动、MCP 自动拉起、HTML 报告和本地网页 GUI。
 
 ## 目标验收表
 
@@ -104,6 +131,8 @@ npm test
 | 嘉立创EDA CLI DRC/网表复核 | 已完成 | 555 练习板与受控改版副本真实运行：原工程原理图 DRC 0 error/2 warning、PCB DRC 0/0；副本 PCB DRC 17 error；网表交叉核对确认 TIMING 改名与 LED_K 改接 GND |
 | BOM 导出复核 | 已完成 | 555 原工程与副本真实导出 BOM（各 16 行/21 器件），交叉核对确认 R7 100kΩ→47kΩ 的 BOM 行增删；C3 仅改 Supplier Footprint 属性，导出 BOM 未变，如实未报 |
 | 异常与无语义变化处理 | 已完成 MVP | 自动化测试 |
+| 日常入口与报告形态 | 已完成 | `init` 存基线 + 无参数 `review`；HTML 高亮报告；本地网页 GUI 按钮操作 |
+| 可运行测试案例 | 已完成 | 上面 3 个案例可直接运行；`npm test` 23/23 通过 |
 
 ## 模型记录
 
@@ -136,3 +165,12 @@ eprj3-lens review --git                # 基线 commit（缺省 HEAD） vs 工�
 ## HTML 高亮报告
 
 `diff` / `review` 加 `--format html --out report.html` 生成单文件 HTML（无外部资源，离线可打开）：左侧变更清单，右侧 PCB 板图——板框取 layerId=11 的 POLY 记录，器件位置/旋转取 PCB COMPONENT 记录，尺寸取对应 FOOTPRINT 文档坐标包围盒（拿不到时用默认尺寸）。改过的器件橙色高亮，移动画虚线箭头并保留旧位置幽灵框，删除在旧位置打叉，新增标绿；点左侧条目，板图上对应器件闪烁。原理图侧板图未做。已用内置样例和真实 555 两版（原工程 vs Lens 验证副本）验证生成。
+
+## 本地网页 GUI
+
+```bash
+eprj3-lens gui            # 起本地服务并打开浏览器，Ctrl+C 停止
+eprj3-lens gui --port 3210 --no-open
+```
+
+在工程目录运行。页面三个按钮：首次存基线（init）、评审当前版（review，报告用 HTML 高亮呈现在页面下方）、更新基线（snapshot，覆盖前确认）。服务只绑 `127.0.0.1`，按钮复用现有 CLI 命令；POST 带页面内随机 token，防止其他网站借浏览器向本地服务发请求。同一时间只跑一个操作。
