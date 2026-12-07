@@ -1,0 +1,120 @@
+# EPRJ3 Lens 细节
+
+## 当前状态
+
+这是赛事期间新开发的项目，目前完成离线语义 Diff MVP：
+
+- 解析 `.eprj3` 工程目录及其中多文档日志式记录；
+- 归一化记录顺序、ticket、删除记录和冲突记录；
+- 识别原理图/PCB 器件增删与参数、封装、器件、供应商料号变化；
+- 原理图引脚级端点推断（符号引脚坐标 + 导线段 + NET 标签），按引脚判定网络改名与改接并列出受影响引脚，无法可靠推断的引脚标不确定；网络新增/删除、电源/地高风险标记；
+- 识别 PCB 器件移动、旋转、换层和删除；
+- 汇总 BOM 变化；
+- 输出 Markdown 或 JSON 报告；
+- 接受嘉立创EDA CLI 复核结果 JSON（`--verify`），报告呈现两版原理图/PCB DRC、网表与 BOM 规模，并用网表端点和导出 BOM 位号分组交叉核对网络改名/改接与 BOM 增删结论；无复核数据时明确标未运行；
+- 一键复核 `review` 命令：经桌面版 MCP 自动采集两版 DRC/网表/BOM（可选自动导出两版工程文件），与语义 Diff 一起出报告；
+- 异常记录返回带文件和行号的结构化错误，不编造 Diff。
+
+555 呼吸灯板受控改版验证已完成（见验收表）。尚未完成：另一块真实小板综合验证、演示视频与最终提交材料。
+
+日常入口是 `init` + 无参数 `review`（配置 `.eprj3-lens.json` + 基线快照 `.eprj3-lens/`）；下面的显式用法不依赖配置。
+
+## 环境
+
+- Node.js 18 或更高版本
+- 无第三方运行时依赖
+
+## 显式用法（不依赖配置）
+
+运行内置最小样例：
+
+```bash
+npm run demo
+```
+
+对两个真实工程目录运行：
+
+```bash
+node ./src/cli.js diff <旧工程目录> <新工程目录>
+```
+
+输出 JSON：
+
+```bash
+node ./src/cli.js diff <旧工程目录> <新工程目录> --format json --out report.json
+```
+
+查看单个工程的语义模型摘要：
+
+```bash
+node ./src/cli.js inspect <工程目录>
+```
+
+带 EDA CLI 复核结果运行（复核 JSON 由桌面版 CLI 运行 DRC、导出网表与 BOM 后生成）：
+
+```bash
+node ./src/cli.js diff <旧工程> <新工程> --verify <复核结果.json>
+```
+
+一键复核（前置：桌面版已运行并登录，`lceda-pro --mcp http --port 3030` 可达）：
+
+```bash
+# 已有两版工程文件，只自动采集复核数据
+node ./src/cli.js review <旧工程> <新工程> --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --verify-out verify.json
+# 自动导出两版工程文件 + 采集复核 + Diff + 报告，一步完成
+node ./src/cli.js review --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --export-dir ./review-export --out report.md
+```
+
+在 CI 中按风险等级失败：
+
+```bash
+node ./src/cli.js diff <旧工程目录> <新工程目录> --fail-on high
+```
+
+退出码：
+
+- `0`：运行成功，且未达到 `--fail-on` 指定等级；
+- `1`：达到 `--fail-on` 指定等级；
+- `2`：参数或工程解析错误。
+
+## 测试
+
+```bash
+npm test
+```
+
+当前自动化测试覆盖：
+
+1. 器件参数、封装和 BOM 变化；
+2. 网络改名与改接；
+3. PCB 移动、旋转、换层和删除；
+4. 记录顺序/ticket 噪声过滤；
+5. 截断记录与同 ticket 冲突记录的结构化报错。
+
+## 目标验收表
+
+| 目标 | 当前状态 | 验证方式 |
+| --- | --- | --- |
+| `.eprj3` 多文档解析与归一化 | 已完成 MVP | 内置样例测试；官方 H610 样例 inspect 与自 Diff |
+| 原理图器件与 BOM 语义 Diff | 已完成 MVP | 内置样例测试 |
+| 网络改名/改接识别 | 已完成 | 原理图引脚级推断；555 真实工程 69/69 已连接引脚推断与网表一致，TIMING 改名与 LED1.2 改接 GND 均按引脚判定 |
+| PCB 位置/旋转/层/删除 Diff | 已完成 MVP | 内置样例测试 |
+| AI 风险解释引用 Diff 条目 | Skill 已定义工作流 | 待真实工程评审记录 |
+| 嘉立创EDA CLI DRC/网表复核 | 已完成 | 555 练习板与受控改版副本真实运行：原工程原理图 DRC 0 error/2 warning、PCB DRC 0/0；副本 PCB DRC 17 error；网表交叉核对确认 TIMING 改名与 LED_K 改接 GND |
+| BOM 导出复核 | 已完成 | 555 原工程与副本真实导出 BOM（各 16 行/21 器件），交叉核对确认 R7 100kΩ→47kΩ 的 BOM 行增删；C3 仅改 Supplier Footprint 属性，导出 BOM 未变，如实未报 |
+| 异常与无语义变化处理 | 已完成 MVP | 自动化测试 |
+
+## 模型记录
+
+开发与评审工作流使用的模型：Meta Muse Spark 1.3。
+
+AI 只接收结构化 Diff。报告中的每条变更都有 `D001` 形式的编号，AI 结论应引用对应编号；未运行 EDA CLI 复核时，报告会明确写明未运行，不把未验证结果写成通过。
+
+## 隐私
+
+工程默认只在本机解析。发送给模型的应仅是结构化 Diff，并可按需隐藏工程名和本地路径。
+
+## License
+
+
+AGPL-3.0-only，见 [LICENSE](LICENSE)。

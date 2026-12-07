@@ -3,33 +3,35 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { diffProjects, inspectProject, ProjectParseError } from './index.js';
 import { renderMarkdown, renderParseErrors } from './report.js';
-import { collectVerification, collectWithExports, extractEpruFromEpro2 } from './collect.js';
+import { collectVerification, collectWithExports, collectSingle, discoverCurrentProject, extractEpruFromEpro2 } from './collect.js';
+import { CONFIG_NAME, defaultConfig, findConfig, loadBaselineVerification, saveBaseline, saveConfig } from './config.js';
 
-const HELP = `EPRJ3 Lens — 嘉立创EDA .eprj3 工程语义 Diff
+const HELP = `EPRJ3 Lens — 嘉立创EDA工程语义 Diff 与 AI 评审助手
 
-用法：
-  eprj3-lens diff <旧工程目录或.eprj3文件> <新工程目录或.eprj3文件> [选项]
-  eprj3-lens inspect <工程目录或.eprj3文件>
-  eprj3-lens review <旧工程> <新工程> --old-uuid <uuid> --new-uuid <uuid> [选项]
-  eprj3-lens review --old-uuid <uuid> --new-uuid <uuid> --export-dir <目录> [选项]
+日常用法（在工程目录里）：
+  eprj3-lens init     首次：记住当前工程并存一份基线快照
+  eprj3-lens review   之后：自动导出当前工程，与基线比对并复核出报告
+  eprj3-lens review --update-baseline
+                      评审后把当前版存为新基线
+  eprj3-lens snapshot 只更新基线，不评审
 
-review 是一键复核：经桌面版 MCP 在两版工程上运行 DRC、导出网表与 BOM，
-生成复核数据并与语义 Diff 一起出报告；带 --export-dir 时还自动导出两版
-工程文件到该目录再 Diff。前置条件：嘉立创EDA桌面版已运行并登录，
-MCP server 可达（lceda-pro --mcp http --port 3030）。
+前置：嘉立创EDA桌面版已运行并登录、工程已打开，
+MCP 可达（lceda-pro --mcp http --port 3030）。
+
+显式用法（不依赖配置）：
+  eprj3-lens diff <旧工程> <新工程> [--verify <复核JSON>]
+  eprj3-lens inspect <工程>
+  eprj3-lens review --old-uuid <uuid> --new-uuid <uuid> --export-dir <目录>
 
 选项：
+  --uuid <uuid>            init：指定工程 uuid（默认自动发现当前打开的工程）
+  --force                  init：覆盖已有配置与基线
+  --update-baseline        review：评审后更新基线
   --format markdown|json   输出格式，默认 markdown
   --out <文件>             写入文件而不是标准输出
-  --verify <文件>          嘉立创EDA CLI 复核结果 JSON（DRC/网表/BOM），报告将呈现复核与交叉核对结论
-  --old-uuid <uuid>        review：旧工程在桌面版中的 projectUuid
-  --new-uuid <uuid>        review：新工程在桌面版中的 projectUuid
-  --mcp-url <url>          review：桌面版 MCP 地址，默认 http://127.0.0.1:3030/
-  --session <id>           review：指定编辑器会话 id，默认自动选 user 会话
-  --export-dir <目录>      review：自动导出两版工程文件到该目录
-  --verify-out <文件>      review：把采集到的复核 JSON 另存到该文件
   --fail-on high|medium|low|none
-                           达到指定风险等级时以退出码 1 结束，默认 none
+                           达到指定风险等级时退出码 1，默认 none
+  --mcp-url <url>          桌面版 MCP 地址，默认 http://127.0.0.1:3030/
   -h, --help               显示帮助
 `;
 
@@ -37,8 +39,8 @@ function parseArgs(argv) {
   const positional = [];
   const options = {
     format: 'markdown', out: null, failOn: 'none', verify: null,
-    oldUuid: null, newUuid: null, mcpUrl: 'http://127.0.0.1:3030/',
-    session: null, exportDir: null, verifyOut: null,
+    oldUuid: null, newUuid: null, mcpUrl: null,
+    session: null, exportDir: null, verifyOut: null, uuid: null, force: false, updateBaseline: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -52,6 +54,9 @@ function parseArgs(argv) {
     else if (arg === '--session') options.session = argv[++index];
     else if (arg === '--export-dir') options.exportDir = argv[++index];
     else if (arg === '--verify-out') options.verifyOut = argv[++index];
+    else if (arg === '--uuid') options.uuid = argv[++index];
+    else if (arg === '--force') options.force = true;
+    else if (arg === '--update-baseline') options.updateBaseline = true;
     else if (arg === '-h' || arg === '--help') options.help = true;
     else positional.push(arg);
   }
@@ -104,6 +109,84 @@ async function main() {
     return;
   }
 
+  const requireConfig = async () => {
+    const found = await findConfig();
+    if (!found) throw new Error(`当前目录及上级没有 ${CONFIG_NAME}，请先在工程目录运行 eprj3-lens init`);
+    return found;
+  };
+
+  const takeSnapshot = async (dir, config) => {
+    const { side, export: exported } = await collectSingle({
+      mcpUrl: options.mcpUrl ?? config.mcpUrl,
+      session: options.session,
+      projectUuid: config.projectUuid,
+    });
+    const epru = extractEpruFromEpro2(exported.buffer);
+    await saveBaseline(dir, config, { epruContent: epru.content, side });
+    return side;
+  };
+
+  if (command === 'init') {
+    const existing = await findConfig();
+    if (existing && existing.dir === process.cwd() && !options.force) {
+      throw new Error(`已有 ${existing.configPath}，覆盖请加 --force`);
+    }
+    let { uuid: projectUuid } = options;
+    let projectName = null;
+    if (!projectUuid) {
+      const discovered = await discoverCurrentProject({
+        mcpUrl: options.mcpUrl ?? 'http://127.0.0.1:3030/',
+        session: options.session,
+      });
+      projectUuid = discovered.projectUuid;
+      projectName = discovered.projectName;
+    }
+    const config = defaultConfig({
+      projectUuid,
+      projectName,
+      mcpUrl: options.mcpUrl ?? 'http://127.0.0.1:3030/',
+    });
+    const side = await takeSnapshot(process.cwd(), config);
+    const configPath = await saveConfig(process.cwd(), config);
+    process.stdout.write(`已记住工程「${side.project ?? projectName ?? projectUuid}」，基线快照已存。\n配置：${configPath}\n之后改完工程运行 eprj3-lens review 即可。\n`);
+    return;
+  }
+
+  if (command === 'snapshot') {
+    const { config, dir } = await requireConfig();
+    const side = await takeSnapshot(dir, config);
+    process.stdout.write(`基线已更新为当前版「${side.project ?? config.projectUuid}」。\n`);
+    return;
+  }
+
+  if (command === 'review' && !options.oldUuid && !options.newUuid) {
+    if (args.length !== 0) throw new Error('review 无参数时不接受工程路径；显式比对请用 diff 或 review --old-uuid/--new-uuid');
+    const { config, dir } = await requireConfig();
+    const baseline = await loadBaselineVerification(dir, config);
+    const { side, export: exported } = await collectSingle({
+      mcpUrl: options.mcpUrl ?? config.mcpUrl,
+      session: options.session,
+      projectUuid: config.projectUuid,
+    });
+    const epru = extractEpruFromEpro2(exported.buffer);
+    const currentPath = path.resolve(dir, '.eprj3-lens', 'current.epru');
+    await mkdir(path.dirname(currentPath), { recursive: true });
+    await writeFile(currentPath, epru.content);
+    const verification = {
+      schemaVersion: 1,
+      source: '嘉立创EDA桌面版 CLI（MCP 一键采集）',
+      checkedAt: new Date().toISOString(),
+      old: baseline.side,
+      new: side,
+    };
+    await emitResult(await diffProjects(path.resolve(dir, config.baseline), currentPath, { verification }));
+    if (options.updateBaseline) {
+      await saveBaseline(dir, config, { epruContent: epru.content, side });
+      process.stderr.write('基线已更新为当前版。\n');
+    }
+    return;
+  }
+
   if (command === 'review') {
     if (!options.oldUuid || !options.newUuid) {
       throw new Error('review 需要 --old-uuid 与 --new-uuid（桌面版中的工程 uuid）');
@@ -115,7 +198,7 @@ async function main() {
       throw new Error('review 未给工程路径时必须用 --export-dir 自动导出两版工程');
     }
     const collectOptions = {
-      mcpUrl: options.mcpUrl,
+      mcpUrl: options.mcpUrl ?? 'http://127.0.0.1:3030/',
       session: options.session,
       oldUuid: options.oldUuid,
       newUuid: options.newUuid,

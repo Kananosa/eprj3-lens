@@ -140,15 +140,20 @@ export function createMcpClient(mcpUrl, fetchImpl = fetch) {
   let nextId = 1;
 
   async function post(payload) {
-    const response = await fetchImpl(mcpUrl, {
+    let response;
+    try {
+      response = await fetchImpl(mcpUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
         ...(sessionId ? { 'Mcp-Session-Id': sessionId } : {}),
       },
-      body: JSON.stringify(payload),
-    });
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new Error(`连不上嘉立创EDA桌面版 MCP（${mcpUrl}）：请确认桌面版已运行并登录，且已启动 lceda-pro --mcp http --port 3030`);
+    }
     sessionId = response.headers.get('mcp-session-id') ?? sessionId;
     const text = await response.text();
     if (!response.ok) throw new Error(`MCP 请求失败 HTTP ${response.status}：${text.slice(0, 300)}`);
@@ -266,4 +271,30 @@ export async function collectWithExports({ mcpUrl = 'http://127.0.0.1:3030/', se
     oldExport,
     newExport,
   };
+}
+
+// 当前打开的工程（init 自动发现用）。getCurrentProjectInfo 是已验证 API；
+// 没有打开工程时明确报错，不猜。
+export const CURRENT_PROJECT_CODE = `
+const info = await eda.dmt_Project.getCurrentProjectInfo();
+if (!info || !info.uuid) throw new Error('桌面版当前没有打开的工程，请先打开工程或用 --uuid 指定');
+return { projectUuid: info.uuid, projectName: info.friendlyName || info.name || null };
+`;
+
+export async function discoverCurrentProject({ mcpUrl = 'http://127.0.0.1:3030/', session = null, fetchImpl } = {}) {
+  const client = createMcpClient(mcpUrl, fetchImpl);
+  await client.initialize();
+  const sessionId = await findSession(client, session);
+  return invoke(client, sessionId, CURRENT_PROJECT_CODE, {});
+}
+
+// 单工程采集：导出工程文件 + DRC/网表/BOM（init 建基线、review 采当前版用）。
+export async function collectSingle({ mcpUrl = 'http://127.0.0.1:3030/', session = null, projectUuid, fetchImpl } = {}) {
+  if (!projectUuid) throw new Error('采集需要 projectUuid');
+  const client = createMcpClient(mcpUrl, fetchImpl);
+  await client.initialize();
+  const sessionId = await findSession(client, session);
+  const exported = await exportProject(client, sessionId, projectUuid);
+  const side = await collectSide(client, sessionId, projectUuid);
+  return { side, export: exported };
 }

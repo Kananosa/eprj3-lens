@@ -6,6 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   diffProjects, ProjectParseError, parseBomCsv, extractEpruFromEpro2, collectVerification,
+  collectSingle, discoverCurrentProject, defaultConfig, parseConfig, findConfig, saveConfig, saveBaseline, loadBaselineVerification,
 } from '../src/index.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -357,4 +358,65 @@ test('导出工程 zip 中提取 .epru 条目', async () => {
   assert.equal(extracted.name, 'Demo.epru');
   assert.equal(extracted.content.toString('utf8'), content.toString('utf8'));
   assert.throws(() => extractEpruFromEpro2(Buffer.from('not a zip')), /zip/);
+});
+
+test('配置：init 写入后可向上查找，基线快照可回读', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'lens-config-'));
+  const sub = path.join(dir, 'a', 'b');
+  await import('node:fs/promises').then((fs) => fs.mkdir(sub, { recursive: true }));
+  const config = defaultConfig({ projectUuid: 'uuid-1', projectName: 'Demo' });
+  await saveConfig(dir, config);
+  await saveBaseline(dir, config, {
+    epruContent: Buffer.from('baseline'),
+    side: { projectUuid: 'uuid-1', schDrc: { errors: 0, warnings: 0 } },
+  });
+  const found = await findConfig(sub);
+  assert.equal(found.dir, dir);
+  assert.equal(found.config.projectUuid, 'uuid-1');
+  const baseline = await loadBaselineVerification(dir, found.config);
+  assert.equal(baseline.side.projectUuid, 'uuid-1');
+  assert.throws(() => parseConfig('not json'), /合法 JSON/);
+  assert.throws(() => parseConfig('{}'), /projectUuid/);
+  assert.equal(await findConfig(os.tmpdir()), null);
+});
+
+test('自动发现当前工程与单工程采集（mock MCP）', async () => {
+  const fetchImpl = async (url, init) => {
+    const payload = JSON.parse(init.body);
+    const respond = (result) => ({
+      ok: true,
+      headers: { get: () => 'mcp-session-1' },
+      text: async () => JSON.stringify({ jsonrpc: '2.0', id: payload.id, result }),
+    });
+    if (payload.method === 'initialize') return respond({ serverInfo: { name: 'mock' } });
+    if (payload.method === 'notifications/initialized') {
+      return { ok: true, headers: { get: () => null }, text: async () => '' };
+    }
+    const { path: cliPath, input } = payload.params.arguments;
+    let data;
+    if (cliPath === 'session.list') data = [{ sessionId: 's1', status: 'alive', origin: 'user' }];
+    else if (input.code.includes('getCurrentProjectInfo') && !input.code.includes('openProject')) {
+      data = { projectUuid: 'uuid-9', projectName: 'Demo' };
+    } else if (input.code.includes('getProjectFile')) {
+      const bytes = Buffer.from('fake-epro2');
+      data = { fileName: 'Demo.epro2', size: bytes.length, base64Length: bytes.toString('base64').length };
+    } else if (input.code.includes('__lensExport')) {
+      const b64 = Buffer.from('fake-epro2').toString('base64');
+      data = { offset: 0, chunk: b64.slice(input.args.offset, input.args.offset + input.args.length), total: b64.length };
+    } else if (input.code.includes('getBomFile')) {
+      data = {
+        project: 'Demo', projectUuid: input.args.projectUuid,
+        schDrc: { errors: 0, warnings: 0, rules: {} },
+        pcbDrc: { errors: 0, warnings: 0, groups: {} },
+        netlist: { components: 0, nets: {} },
+        bomCsv: 'Quantity\tDesignator\tFootprint\tValue\n1\tR1\tR0603\t10k\n',
+      };
+    } else data = true;
+    return respond({ content: [{ type: 'text', text: JSON.stringify({ ok: true, path: cliPath, data }) }] });
+  };
+  const discovered = await discoverCurrentProject({ fetchImpl });
+  assert.equal(discovered.projectUuid, 'uuid-9');
+  const single = await collectSingle({ projectUuid: 'uuid-9', fetchImpl });
+  assert.equal(single.side.projectUuid, 'uuid-9');
+  assert.equal(single.export.buffer.toString(), 'fake-epro2');
 });

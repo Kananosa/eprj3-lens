@@ -1,125 +1,39 @@
 # EPRJ3 Lens：嘉立创EDA工程语义 Diff 与 AI 评审助手
 
-EPRJ3 Lens 把两个版本的嘉立创EDA `.eprj3` 工程转换成可读、可核验的语义变更报告。它先用确定性程序解析工程事实，再让 AI 基于带编号的结构化 Diff 做风险解释和复核清单，避免 AI 直接猜测工程内容。
+改完工程，一条命令看清改了什么：器件参数、封装、BOM、网络改名/改接、PCB 位置变化，并自动跑 DRC、网表、BOM 复核。确定性 Diff 为核心，不接大模型也能用；AI 评审是增强层，只基于带编号的结构化 Diff 解释风险。
 
 #嘉立创EDA AI生态热身赛
 
-## 当前状态
+## 安装
 
-这是赛事期间新开发的项目，目前完成离线语义 Diff MVP：
-
-- 解析 `.eprj3` 工程目录及其中多文档日志式记录；
-- 归一化记录顺序、ticket、删除记录和冲突记录；
-- 识别原理图/PCB 器件增删与参数、封装、器件、供应商料号变化；
-- 原理图引脚级端点推断（符号引脚坐标 + 导线段 + NET 标签），按引脚判定网络改名与改接并列出受影响引脚，无法可靠推断的引脚标不确定；网络新增/删除、电源/地高风险标记；
-- 识别 PCB 器件移动、旋转、换层和删除；
-- 汇总 BOM 变化；
-- 输出 Markdown 或 JSON 报告；
-- 接受嘉立创EDA CLI 复核结果 JSON（`--verify`），报告呈现两版原理图/PCB DRC、网表与 BOM 规模，并用网表端点和导出 BOM 位号分组交叉核对网络改名/改接与 BOM 增删结论；无复核数据时明确标未运行；
-- 一键复核 `review` 命令：经桌面版 MCP 自动采集两版 DRC/网表/BOM（可选自动导出两版工程文件），与语义 Diff 一起出报告；
-- 异常记录返回带文件和行号的结构化错误，不编造 Diff。
-
-尚未完成：
-
-- 用报名练习的 555 呼吸灯板和另一块真实小板做受控改版验证；
-- 演示视频与最终提交材料。
-
-## 环境
-
-- Node.js 18 或更高版本
-- 无第三方运行时依赖
-
-## 快速开始
-
-运行内置最小样例：
+需要 Node.js 18+，无第三方依赖。
 
 ```bash
-npm run demo
+git clone https://github.com/Kananosa/eprj3-lens.git
+cd eprj3-lens
+npm link   # 可选：把 eprj3-lens 命令装到 PATH
 ```
 
-对两个真实工程目录运行：
+## 用法
+
+前置：嘉立创EDA桌面版已运行并登录、工程已打开，MCP 可达（`lceda-pro --mcp http --port 3030`）。
+
+在工程目录里，首次运行一次：
 
 ```bash
-node ./src/cli.js diff <旧工程目录> <新工程目录>
+eprj3-lens init
 ```
 
-输出 JSON：
+它记住当前打开的工程并存一份基线快照。之后每次改完：
 
 ```bash
-node ./src/cli.js diff <旧工程目录> <新工程目录> --format json --out report.json
+eprj3-lens review
 ```
 
-查看单个工程的语义模型摘要：
+自动导出当前工程、与基线比对、采集 DRC/网表/BOM、出报告。评审通过后 `eprj3-lens review --update-baseline` 把当前版存为新基线。
 
-```bash
-node ./src/cli.js inspect <工程目录>
-```
-
-带 EDA CLI 复核结果运行（复核 JSON 由桌面版 CLI 运行 DRC、导出网表与 BOM 后生成）：
-
-```bash
-node ./src/cli.js diff <旧工程> <新工程> --verify <复核结果.json>
-```
-
-一键复核（前置：桌面版已运行并登录，`lceda-pro --mcp http --port 3030` 可达）：
-
-```bash
-# 已有两版工程文件，只自动采集复核数据
-node ./src/cli.js review <旧工程> <新工程> --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --verify-out verify.json
-# 自动导出两版工程文件 + 采集复核 + Diff + 报告，一步完成
-node ./src/cli.js review --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --export-dir ./review-export --out report.md
-```
-
-在 CI 中按风险等级失败：
-
-```bash
-node ./src/cli.js diff <旧工程目录> <新工程目录> --fail-on high
-```
-
-退出码：
-
-- `0`：运行成功，且未达到 `--fail-on` 指定等级；
-- `1`：达到 `--fail-on` 指定等级；
-- `2`：参数或工程解析错误。
-
-## 测试
-
-```bash
-npm test
-```
-
-当前自动化测试覆盖：
-
-1. 器件参数、封装和 BOM 变化；
-2. 网络改名与改接；
-3. PCB 移动、旋转、换层和删除；
-4. 记录顺序/ticket 噪声过滤；
-5. 截断记录与同 ticket 冲突记录的结构化报错。
-
-## 目标验收表
-
-| 目标 | 当前状态 | 验证方式 |
-| --- | --- | --- |
-| `.eprj3` 多文档解析与归一化 | 已完成 MVP | 内置样例测试；官方 H610 样例 inspect 与自 Diff |
-| 原理图器件与 BOM 语义 Diff | 已完成 MVP | 内置样例测试 |
-| 网络改名/改接识别 | 已完成 | 原理图引脚级推断；555 真实工程 69/69 已连接引脚推断与网表一致，TIMING 改名与 LED1.2 改接 GND 均按引脚判定 |
-| PCB 位置/旋转/层/删除 Diff | 已完成 MVP | 内置样例测试 |
-| AI 风险解释引用 Diff 条目 | Skill 已定义工作流 | 待真实工程评审记录 |
-| 嘉立创EDA CLI DRC/网表复核 | 已完成 | 555 练习板与受控改版副本真实运行：原工程原理图 DRC 0 error/2 warning、PCB DRC 0/0；副本 PCB DRC 17 error；网表交叉核对确认 TIMING 改名与 LED_K 改接 GND |
-| BOM 导出复核 | 已完成 | 555 原工程与副本真实导出 BOM（各 16 行/21 器件），交叉核对确认 R7 100kΩ→47kΩ 的 BOM 行增删；C3 仅改 Supplier Footprint 属性，导出 BOM 未变，如实未报 |
-| 异常与无语义变化处理 | 已完成 MVP | 自动化测试 |
-
-## 模型记录
-
-开发与评审工作流使用的模型：Meta Muse Spark 1.3。
-
-AI 只接收结构化 Diff。报告中的每条变更都有 `D001` 形式的编号，AI 结论应引用对应编号；未运行 EDA CLI 复核时，报告会明确写明未运行，不把未验证结果写成通过。
-
-## 隐私
-
-工程默认只在本机解析。发送给模型的应仅是结构化 Diff，并可按需隐藏工程名和本地路径。
+没装到 PATH 时把 `eprj3-lens` 换成 `node ./src/cli.js`。显式比对两个工程文件、验收表、模型记录等细节见 [docs/details.md](docs/details.md)。
 
 ## License
-
 
 AGPL-3.0-only，见 [LICENSE](LICENSE)。

@@ -30,7 +30,7 @@ lceda-pro --help
 
 国际版可执行文件名为 `easyeda-pro`。不要写死未经本机版本确认的命令参数或扩展 API 签名。
 
-优先用一键复核（桌面版已运行并登录、MCP 可达时）：
+用户工程目录已有 `.eprj3-lens.json` 时直接运行无参数 `node ./src/cli.js review`（自动导出当前工程与基线比对）；否则优先用一键复核（桌面版已运行并登录、MCP 可达时）：
 
 ```bash
 node ./src/cli.js review --old-uuid <旧工程uuid> --new-uuid <新工程uuid> --export-dir ./review-export --verify-out verify.json --out report.md

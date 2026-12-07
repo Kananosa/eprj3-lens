@@ -10,7 +10,7 @@ export {
   applyVerification, normalizeVerification, crossCheckNets, crossCheckBom, parseBomCsv,
 };
 export {
-  collectVerification, collectWithExports, extractEpruFromEpro2,
+  collectVerification, collectWithExports, collectSingle, discoverCurrentProject, extractEpruFromEpro2,
 } from './collect.js';
 export { renderMarkdown, renderParseErrors } from './report.js';
 
@@ -37,3 +37,4 @@ export async function diffProjects(oldPath, newPath, options = {}) {
   if (options.verification) applyVerification(result, options.verification);
   return result;
 }
+export { defaultConfig, parseConfig, findConfig, saveConfig, saveBaseline, loadBaselineVerification } from './config.js';
