@@ -53,10 +53,10 @@ function matchComponents(oldComponents, newComponents, items) {
     }
   };
 
-  matchBy((component) => component.id ? `${component.document}\u0000${component.id}` : null);
+  matchBy((component) => component.id ? `${component.documentId ?? component.document}\u0000${component.id}` : null);
   matchBy((component) => component.uniqueId ? `${component.documentKind}\u0000${component.uniqueId}` : null);
   matchBy(
-    (component) => component.refdes ? `${component.document}\u0000${component.refdes}\u0000${component.partId ?? ''}` : null,
+    (component) => component.refdes ? `${component.documentId ?? component.document}\u0000${component.refdes}\u0000${component.partId ?? ''}` : null,
     true,
   );
   return {
@@ -144,6 +144,8 @@ function diffComponents(oldModel, newModel, items) {
         if ([
           'designator', 'refdes', 'reference', 'value', 'comment', 'footprint', 'package',
           'uniqueid', 'channelid', 'groupid', 'check', 'device', 'name', 'symbol', 'supplierpart',
+          // 编辑器在 modify 时物化的默认属性，不是用户改动
+          'devicename', 'footprintname', 'isswitchclose',
         ].includes(key)) continue;
         if (!same(before.attributes[key], after.attributes[key])) {
           changes.push({
@@ -235,6 +237,34 @@ function diffNets(oldModel, newModel, items) {
       before,
       after,
       changes: { addedEndpoints, removedEndpoints },
+    });
+  }
+
+  // 原理图网络标签计数变化：抓改名/改接在原理图侧的痕迹
+  // （PCB 未同步时 PAD_NET 仍是旧名，端点集合看不出变化）
+  for (const [name, before] of oldNets) {
+    const after = newNets.get(name);
+    const beforeLabels = before.schLabels ?? 0;
+    const afterLabels = after?.schLabels ?? 0;
+    if (beforeLabels === afterLabels) continue;
+    items.push({
+      category: 'net.label-changed',
+      severity: POWER_NET.test(name) ? 'high' : 'medium',
+      subject: name,
+      summary: `网络 ${name} 原理图标签数量从 ${beforeLabels} 变为 ${afterLabels}（可能改名或改接，请用网表复核）`,
+      before: { schLabels: beforeLabels },
+      after: { schLabels: afterLabels },
+    });
+  }
+  for (const [name, after] of newNets) {
+    if (oldNets.has(name) || !(after.schLabels > 0)) continue;
+    items.push({
+      category: 'net.label-changed',
+      severity: POWER_NET.test(name) ? 'high' : 'medium',
+      subject: name,
+      summary: `网络 ${name} 原理图标签数量从 0 变为 ${after.schLabels}（可能改名或改接，请用网表复核）`,
+      before: { schLabels: 0 },
+      after: { schLabels: after.schLabels },
     });
   }
 }

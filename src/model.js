@@ -72,6 +72,7 @@ function extractComponent(document, record, attributesByParent, library) {
 
   return {
     document: document.path,
+    documentId: document.uuid ?? document.path,
     documentKind: document.kind,
     id: record.id,
     uniqueId: firstValue(allAttrs, ['uniqueid']),
@@ -138,7 +139,7 @@ export function buildModel(project) {
   const ensureNet = (name, documentPath) => {
     if (!name) return null;
     if (!nets.has(name)) {
-      nets.set(name, { name, endpoints: new Set(), documents: new Set() });
+      nets.set(name, { name, endpoints: new Set(), documents: new Set(), schLabels: 0 });
     }
     const net = nets.get(name);
     net.documents.add(documentPath);
@@ -166,7 +167,8 @@ export function buildModel(project) {
 
     for (const record of document.records) {
       if (record.type === 'ATTR' && normalizeAttrKey(record.payload.key) === 'net') {
-        ensureNet(record.payload.value ? String(record.payload.value) : null, document.path);
+        const net = ensureNet(record.payload.value ? String(record.payload.value) : null, document.path);
+        if (net && document.kind === 'schematic') net.schLabels += 1;
       }
 
       if (['NETLABEL', 'PORT', 'WIRE', 'LINE', 'VIA'].includes(record.type)) {
@@ -204,7 +206,7 @@ export function buildModel(project) {
         const payload = Object.fromEntries(
           Object.entries(record.payload).filter(([key]) => !VOLATILE_KEYS.has(key)),
         );
-        genericRecords.set(`${document.path}\u0000${record.type}\u0000${record.id}`, {
+        genericRecords.set(`${document.uuid ?? document.path}\u0000${record.type}\u0000${record.id}`, {
           document: document.path,
           documentKind: document.kind,
           type: record.type,
@@ -255,6 +257,7 @@ export function buildModel(project) {
         name: net.name,
         endpoints: [...net.endpoints].sort(),
         documents: [...net.documents].sort(),
+        schLabels: net.schLabels,
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     bom,

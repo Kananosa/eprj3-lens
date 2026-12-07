@@ -96,22 +96,30 @@ async function resolveProjectRoot(inputPath) {
   const absolute = path.resolve(inputPath);
   const info = await stat(absolute);
   if (info.isFile()) {
-    if (path.extname(absolute).toLowerCase() !== '.eprj3') {
+    const ext = path.extname(absolute).toLowerCase();
+    if (ext !== '.eprj3' && ext !== '.epru') {
       throw new ProjectParseError([{
         code: 'INVALID_PROJECT_PATH',
         file: absolute,
         line: null,
-        message: '文件路径必须指向 .eprj3 工程索引',
+        message: '文件路径必须指向 .eprj3 工程索引或 .epru 工程文件',
       }]);
     }
     return { root: path.dirname(absolute), indexFile: absolute };
   }
 
   const entries = await readdir(absolute, { withFileTypes: true });
-  const indexes = entries
+  let indexes = entries
     .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.eprj3'))
     .map((entry) => path.join(absolute, entry.name))
     .sort();
+  if (indexes.length === 0) {
+    // .epro2 解压目录：全部文档记录在一个 .epru 文件里
+    indexes = entries
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.epru'))
+      .map((entry) => path.join(absolute, entry.name))
+      .sort();
+  }
   if (indexes.length === 0) {
     throw new ProjectParseError([{
       code: 'MISSING_PROJECT_INDEX',
@@ -189,10 +197,13 @@ export async function parseProject(inputPath) {
   const documents = [];
 
   for (const file of files) {
-    if (file === indexFile) continue;
     const relativePath = path.relative(root, file);
     const ext = path.extname(file).toLowerCase();
-    if (!RECORD_EXTENSIONS.has(ext)) continue;
+    const isEpru = ext === '.epru';
+    if (file === indexFile && !isEpru) continue;
+    // .epru 是整工程文件，只解析选定的那一个，不能把同目录其他工程也算进来
+    if (isEpru && file !== indexFile) continue;
+    if (!RECORD_EXTENSIONS.has(ext) && !isEpru) continue;
 
     const text = await readFile(file, 'utf8');
     const rawRecords = [];

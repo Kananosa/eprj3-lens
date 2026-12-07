@@ -100,3 +100,45 @@ test('相同 ticket 的冲突记录不会被静默合并', async () => {
       && error.errors.some((item) => item.code === 'CONFLICTING_RECORD'),
   );
 });
+
+test('.epru 工程文件可解析，文件名不同不产生误报', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-'));
+  const content = [
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"sch-uuid-1"}|',
+    '{"type":"META","ticket":2,"id":"META"}||{"title":"P1"}|',
+    '{"type":"COMPONENT","ticket":10,"id":"c-r1"}||{"designator":"R1","value":"10k","footprint":"0603","x":100,"y":100}|',
+    '{"type":"ATTR","ticket":20,"id":"a-net-1"}||{"key":"NET","value":"TIMING","parentId":"flag-1"}|',
+    '{"type":"ATTR","ticket":21,"id":"a-net-2"}||{"key":"NET","value":"TIMING","parentId":"flag-2"}|',
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"PCB","uuid":"pcb-uuid-1"}|',
+    '{"type":"META","ticket":2,"id":"META"}||{"title":"PCB1"}|',
+    '{"type":"COMPONENT","ticket":10,"id":"p-r1"}||{"designator":"R1","x":1000,"y":1000,"rotation":0,"layerId":1}|',
+    '',
+  ].join('\n');
+  const oldFile = path.join(temp, '旧工程.epru');
+  const newFile = path.join(temp, '新工程-副本.epru');
+  await writeFile(oldFile, content, 'utf8');
+  await writeFile(newFile, content, 'utf8');
+
+  const result = await diffProjects(oldFile, newFile);
+  assert.equal(result.summary.total, 0);
+});
+
+test('原理图网络标签计数变化被报告（改名/改接痕迹）', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-'));
+  const make = (net) => [
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"sch-uuid-1"}|',
+    '{"type":"META","ticket":2,"id":"META"}||{"title":"P1"}|',
+    `{"type":"ATTR","ticket":20,"id":"a-net-1"}||{"key":"NET","value":"${net}","parentId":"flag-1"}|`,
+    `{"type":"ATTR","ticket":21,"id":"a-net-2"}||{"key":"NET","value":"${net}","parentId":"flag-2"}|`,
+    '',
+  ].join('\n');
+  const oldFile = path.join(temp, 'a.epru');
+  const newFile = path.join(temp, 'b.epru');
+  await writeFile(oldFile, make('TIMING'), 'utf8');
+  await writeFile(newFile, make('TIMING_NODE'), 'utf8');
+
+  const result = await diffProjects(oldFile, newFile);
+  const labelItems = result.items.filter((item) => item.category === 'net.label-changed');
+  assert.ok(labelItems.some((item) => item.subject === 'TIMING' && item.summary.includes('2 变为 0')));
+  assert.ok(labelItems.some((item) => item.subject === 'TIMING_NODE' && item.summary.includes('0 变为 2')));
+});
