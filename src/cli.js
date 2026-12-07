@@ -3,6 +3,7 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { diffProjects, inspectProject, ProjectParseError } from './index.js';
 import { renderMarkdown, renderParseErrors } from './report.js';
+import { renderHtml } from './html.js';
 import { collectVerification, collectWithExports, collectSingle, discoverCurrentProject, extractEpruFromEpro2 } from './collect.js';
 import { CONFIG_NAME, defaultConfig, findConfig, loadBaselineVerification, saveBaseline, saveConfig } from './config.js';
 import { headCommit, resolveGitDiffArgs, resolveGitReview, tryRepoRoot } from './git.js';
@@ -32,7 +33,8 @@ MCP 没开时程序会自动拉起（--no-autostart 可关）。
   --uuid <uuid>            init：指定工程 uuid（默认自动发现当前打开的工程）
   --force                  init：覆盖已有配置与基线
   --update-baseline        review：评审后更新基线
-  --format markdown|json   输出格式，默认 markdown
+  --format markdown|json|html
+                           输出格式，默认 markdown；html 为单文件高亮报告（左清单右板图）
   --out <文件>             写入文件而不是标准输出
   --fail-on high|medium|low|none
                            达到指定风险等级时退出码 1，默认 none
@@ -85,7 +87,7 @@ async function main() {
     process.stdout.write(HELP);
     return;
   }
-  if (!['markdown', 'json'].includes(options.format)) {
+  if (!['markdown', 'json', 'html'].includes(options.format)) {
     throw new Error(`不支持的输出格式：${options.format}`);
   }
   if (!['high', 'medium', 'low', 'none'].includes(options.failOn)) {
@@ -102,7 +104,9 @@ async function main() {
   const emitResult = async (result) => {
     const text = options.format === 'json'
       ? JSON.stringify(result, null, 2)
-      : renderMarkdown(result);
+      : options.format === 'html'
+        ? renderHtml(result)
+        : renderMarkdown(result);
     await emit(text, options.out);
     const order = { none: Infinity, high: 3, medium: 2, low: 1 };
     const maxSeverity = Math.max(0, ...result.items.map((item) => ({ high: 3, medium: 2, low: 1 })[item.severity]));

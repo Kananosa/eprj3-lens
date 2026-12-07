@@ -9,7 +9,8 @@
 需要 Node.js 18+，无第三方依赖。免安装直接跑：
 
 ```bash
-npx github:Kananosa/eprj3-lens review
+npx github:Kananosa/eprj3-lens init    # 首次：存基线快照
+npx github:Kananosa/eprj3-lens review  # 之后每次改完工程
 ```
 
 也可以 clone 后 `npm link` 把 `eprj3-lens` 命令装到 PATH。
@@ -32,7 +33,7 @@ eprj3-lens review
 
 自动导出当前工程、与基线比对、采集 DRC/网表/BOM、出报告。评审通过后 `eprj3-lens review --update-baseline` 把当前版存为新基线。
 
-工程已进 git 时也可直接 `eprj3-lens diff HEAD~1 HEAD` 比两个 commit。
+工程已进 git 时也可直接 `eprj3-lens diff HEAD~1 HEAD` 比两个 commit。加 `--format html --out report.html` 出单文件高亮报告（左清单右板图）。
 
 没装到 PATH 时把 `eprj3-lens` 换成 `node ./src/cli.js`。显式比对两个工程文件、验收表、模型记录等细节见 [docs/details.md](docs/details.md)。
 

@@ -574,3 +574,22 @@ test('MCP 自动拉起：lceda-pro 不存在时 fallback easyeda-pro，全失败
     /非本机地址无法自动拉起/,
   );
 });
+
+import { renderHtml } from '../src/index.js';
+
+test('HTML 高亮报告：左清单右板图，增删移改标记齐全', async () => {
+  const result = await diffProjects(base, changed);
+  assert.ok(result.board.old.components.length > 0);
+  assert.ok(result.board.new.components.length > 0);
+  const html = renderHtml(result);
+  assert.match(html, /^<!DOCTYPE html>/);
+  assert.match(html, /<svg viewBox=/);
+  // 移动箭头（C4）、删除打叉（D1）、改动高亮（R7/C4）
+  assert.match(html, /class="move-arrow" data-refdes="C4"/);
+  assert.match(html, /state-removed" data-refdes="D1"/);
+  assert.match(html, /state-(changed|moved)" data-refdes="R7"/);
+  // 清单条目可点击闪烁，且不引用外部资源
+  assert.match(html, /class="item severity-\w+ on-board" data-refdes="C4"/);
+  assert.doesNotMatch(html, /https?:\/\//);
+  assert.match(html, /复核清单/);
+});
