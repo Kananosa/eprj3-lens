@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { diffProjects, inspectProject, ProjectParseError } from './index.js';
 import { renderMarkdown, renderParseErrors } from './report.js';
 import { collectVerification, collectWithExports, collectSingle, discoverCurrentProject, extractEpruFromEpro2 } from './collect.js';
 import { CONFIG_NAME, defaultConfig, findConfig, loadBaselineVerification, saveBaseline, saveConfig } from './config.js';
+import { headCommit, resolveGitDiffArgs, resolveGitReview, tryRepoRoot } from './git.js';
 
 const HELP = `EPRJ3 Lens — 嘉立创EDA工程语义 Diff 与 AI 评审助手
 
@@ -20,6 +21,10 @@ MCP 可达（lceda-pro --mcp http --port 3030）。
 
 显式用法（不依赖配置）：
   eprj3-lens diff <旧工程> <新工程> [--verify <复核JSON>]
+  eprj3-lens diff HEAD~1 HEAD
+                      工程已进 git 时直接比两个 commit（--project 指定仓库内路径）
+  eprj3-lens review --git
+                      比基线 commit（缺省 HEAD）与工作区工程，不经桌面版
   eprj3-lens inspect <工程>
   eprj3-lens review --old-uuid <uuid> --new-uuid <uuid> --export-dir <目录>
 
@@ -41,6 +46,7 @@ function parseArgs(argv) {
     format: 'markdown', out: null, failOn: 'none', verify: null,
     oldUuid: null, newUuid: null, mcpUrl: null,
     session: null, exportDir: null, verifyOut: null, uuid: null, force: false, updateBaseline: false,
+    project: null, git: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -57,6 +63,8 @@ function parseArgs(argv) {
     else if (arg === '--uuid') options.uuid = argv[++index];
     else if (arg === '--force') options.force = true;
     else if (arg === '--update-baseline') options.updateBaseline = true;
+    else if (arg === '--project') options.project = argv[++index];
+    else if (arg === '--git') options.git = true;
     else if (arg === '-h' || arg === '--help') options.help = true;
     else positional.push(arg);
   }
@@ -100,12 +108,25 @@ async function main() {
   };
 
   if (command === 'diff') {
-    if (args.length !== 2) throw new Error('diff 需要旧工程和新工程两个路径');
+    if (args.length !== 2) throw new Error('diff 需要旧工程和新工程两个路径，或两个 git ref');
     let verification = null;
     if (options.verify) {
       verification = JSON.parse(await readFile(options.verify, 'utf8'));
     }
-    await emitResult(await diffProjects(args[0], args[1], { verification }));
+    const exists = async (file) => { try { await access(file); return true; } catch { return false; } };
+    const bothPaths = await exists(args[0]) && await exists(args[1]);
+    const gitDiff = bothPaths && !options.project
+      ? null
+      : await resolveGitDiffArgs(args[0], args[1], { project: options.project });
+    if (gitDiff) {
+      try {
+        await emitResult(await diffProjects(gitDiff.oldPath, gitDiff.newPath, { verification }));
+      } finally {
+        await gitDiff.cleanup();
+      }
+    } else {
+      await emitResult(await diffProjects(args[0], args[1], { verification }));
+    }
     return;
   }
 
@@ -113,6 +134,16 @@ async function main() {
     const found = await findConfig();
     if (!found) throw new Error(`当前目录及上级没有 ${CONFIG_NAME}，请先在工程目录运行 eprj3-lens init`);
     return found;
+  };
+
+  const recordBaselineCommit = async (dir, config) => {
+    const root = await tryRepoRoot(dir);
+    if (!root) return;
+    const commit = await headCommit(root);
+    if (commit) {
+      config.baselineCommit = commit;
+      await saveConfig(dir, config);
+    }
   };
 
   const takeSnapshot = async (dir, config) => {
@@ -148,6 +179,7 @@ async function main() {
     });
     const side = await takeSnapshot(process.cwd(), config);
     const configPath = await saveConfig(process.cwd(), config);
+    await recordBaselineCommit(process.cwd(), config);
     process.stdout.write(`已记住工程「${side.project ?? projectName ?? projectUuid}」，基线快照已存。\n配置：${configPath}\n之后改完工程运行 eprj3-lens review 即可。\n`);
     return;
   }
@@ -155,7 +187,23 @@ async function main() {
   if (command === 'snapshot') {
     const { config, dir } = await requireConfig();
     const side = await takeSnapshot(dir, config);
+    await recordBaselineCommit(dir, config);
     process.stdout.write(`基线已更新为当前版「${side.project ?? config.projectUuid}」。\n`);
+    return;
+  }
+
+  if (command === 'review' && options.git) {
+    if (args.length !== 0) throw new Error('review --git 不接受工程路径；工程位置用 --project 指定');
+    const found = await findConfig();
+    const gitReview = await resolveGitReview({
+      project: options.project ?? found?.config.projectPath ?? null,
+      baselineCommit: found?.config.baselineCommit ?? null,
+    });
+    try {
+      await emitResult(await diffProjects(gitReview.oldPath, gitReview.newPath));
+    } finally {
+      await gitReview.cleanup();
+    }
     return;
   }
 
@@ -182,6 +230,7 @@ async function main() {
     await emitResult(await diffProjects(path.resolve(dir, config.baseline), currentPath, { verification }));
     if (options.updateBaseline) {
       await saveBaseline(dir, config, { epruContent: epru.content, side });
+      await recordBaselineCommit(dir, config);
       process.stderr.write('基线已更新为当前版。\n');
     }
     return;

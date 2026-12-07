@@ -15,6 +15,8 @@ export function defaultConfig({ projectUuid, projectName = null, mcpUrl = 'http:
     mcpUrl,
     baseline: `${STATE_DIR}/baseline.epru`,
     baselineVerification: `${STATE_DIR}/baseline-verify.json`,
+    baselineCommit: null,
+    projectPath: null,
   };
 }
 
@@ -34,6 +36,8 @@ export function parseConfig(text, source = CONFIG_NAME) {
     mcpUrl: 'http://127.0.0.1:3030/',
     baseline: `${STATE_DIR}/baseline.epru`,
     baselineVerification: `${STATE_DIR}/baseline-verify.json`,
+    baselineCommit: null,
+    projectPath: null,
     ...data,
   };
 }

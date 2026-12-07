@@ -420,3 +420,62 @@ test('自动发现当前工程与单工程采集（mock MCP）', async () => {
   assert.equal(single.side.projectUuid, 'uuid-9');
   assert.equal(single.export.buffer.toString(), 'fake-epro2');
 });
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { resolveGitDiffArgs, resolveGitReview, diffProjects as diffProjectsGit } from '../src/index.js';
+
+const execFileAsync = promisify(execFile);
+async function gitIn(cwd, ...args) {
+  await execFileAsync('git', args, { cwd, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
+}
+async function makeGitRepo() {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-git-'));
+  await gitIn(temp, 'init', '-q');
+  await gitIn(temp, 'config', 'user.email', 'test@example.com');
+  await gitIn(temp, 'config', 'user.name', 'Test');
+  await cp(base, path.join(temp, 'board'), { recursive: true });
+  await gitIn(temp, 'add', '-A');
+  await gitIn(temp, 'commit', '-qm', 'base');
+  await cp(changed, path.join(temp, 'board'), { recursive: true, force: true });
+  await gitIn(temp, 'add', '-A');
+  await gitIn(temp, 'commit', '-qm', 'changed');
+  return temp;
+}
+
+test('Git 联动：diff 两个 ref 自动发现仓库内工程', async () => {
+  const repo = await makeGitRepo();
+  const gitDiff = await resolveGitDiffArgs('HEAD~1', 'HEAD', { cwd: repo });
+  assert.ok(gitDiff);
+  try {
+    const result = await diffProjectsGit(gitDiff.oldPath, gitDiff.newPath);
+    assert.ok(result.summary.total > 0);
+    assert.ok(result.items.some((item) => item.summary.includes('R7')));
+  } finally {
+    await gitDiff.cleanup();
+  }
+  const spec = await resolveGitDiffArgs('HEAD~1:board', 'HEAD:board', { cwd: repo });
+  assert.ok(spec);
+  await spec.cleanup();
+  await assert.rejects(
+    () => resolveGitDiffArgs('nope:board', 'HEAD:board', { cwd: repo }),
+    /git ref 不存在/,
+  );
+  await assert.rejects(
+    () => resolveGitDiffArgs('HEAD~1', 'HEAD', { cwd: repo, project: 'missing' }),
+    /没有路径/,
+  );
+});
+
+test('Git 联动：review 比 HEAD 与工作区', async () => {
+  const repo = await makeGitRepo();
+  await cp(base, path.join(repo, 'board'), { recursive: true, force: true });
+  const review = await resolveGitReview({ cwd: repo });
+  try {
+    assert.equal(review.projectPath, 'board');
+    const result = await diffProjectsGit(review.oldPath, review.newPath);
+    assert.ok(result.summary.total > 0);
+  } finally {
+    await review.cleanup();
+  }
+});

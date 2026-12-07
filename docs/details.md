@@ -12,6 +12,7 @@
 - 汇总 BOM 变化；
 - 输出 Markdown 或 JSON 报告；
 - 接受嘉立创EDA CLI 复核结果 JSON（`--verify`），报告呈现两版原理图/PCB DRC、网表与 BOM 规模，并用网表端点和导出 BOM 位号分组交叉核对网络改名/改接与 BOM 增删结论；无复核数据时明确标未运行；
+- Git 联动：`diff <ref1> <ref2>` 直接从 git 取两版工程（自动发现仓库内唯一工程，`--project` 或 `ref:路径` 指定），`review --git` 比基线 commit（配置记录，缺省 HEAD）与工作区；init/snapshot/更新基线时在 git 仓库内自动记录当前 commit；
 - 一键复核 `review` 命令：经桌面版 MCP 自动采集两版 DRC/网表/BOM（可选自动导出两版工程文件），与语义 Diff 一起出报告；
 - 异常记录返回带文件和行号的结构化错误，不编造 Diff。
 
@@ -118,3 +119,16 @@ AI 只接收结构化 Diff。报告中的每条变更都有 `D001` 形式的编�
 
 
 AGPL-3.0-only，见 [LICENSE](LICENSE)。
+
+## Git 联动
+
+工程文件（`.eprj3` 目录、`.epru`、`.epro2`）已进 git 仓库时，不用手动导出：
+
+```bash
+eprj3-lens diff HEAD~1 HEAD            # 自动发现仓库内唯一工程
+eprj3-lens diff v1.0 HEAD --project board
+eprj3-lens diff HEAD~1:board HEAD:board
+eprj3-lens review --git                # 基线 commit（缺省 HEAD） vs 工作区
+```
+
+`review --git` 不经桌面版，EDA CLI 复核标未运行。ref 不存在、路径不在仓库、仓库内多个工程未指定时明确报错。

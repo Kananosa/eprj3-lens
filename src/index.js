@@ -38,3 +38,4 @@ export async function diffProjects(oldPath, newPath, options = {}) {
   return result;
 }
 export { defaultConfig, parseConfig, findConfig, saveConfig, saveBaseline, loadBaselineVerification } from './config.js';
+export { resolveGitDiffArgs, resolveGitReview, projectCandidates, WORKTREE } from './git.js';
