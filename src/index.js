@@ -10,7 +10,7 @@ export {
   applyVerification, normalizeVerification, crossCheckNets, crossCheckBom, parseBomCsv,
 };
 export {
-  collectVerification, collectWithExports, collectSingle, discoverCurrentProject, extractEpruFromEpro2,
+  collectVerification, collectWithExports, collectSingle, discoverCurrentProject, extractEpruFromEpro2, ensureMcpReachable,
 } from './collect.js';
 export { renderMarkdown, renderParseErrors } from './report.js';
 

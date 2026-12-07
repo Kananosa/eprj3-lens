@@ -17,7 +17,7 @@ const HELP = `EPRJ3 Lens — 嘉立创EDA工程语义 Diff 与 AI 评审助手
   eprj3-lens snapshot 只更新基线，不评审
 
 前置：嘉立创EDA桌面版已运行并登录、工程已打开，
-MCP 可达（lceda-pro --mcp http --port 3030）。
+MCP 没开时程序会自动拉起（--no-autostart 可关）。
 
 显式用法（不依赖配置）：
   eprj3-lens diff <旧工程> <新工程> [--verify <复核JSON>]
@@ -37,6 +37,7 @@ MCP 可达（lceda-pro --mcp http --port 3030）。
   --fail-on high|medium|low|none
                            达到指定风险等级时退出码 1，默认 none
   --mcp-url <url>          桌面版 MCP 地址，默认 http://127.0.0.1:3030/
+  --no-autostart           MCP 连不上时不自动拉起 lceda-pro
   -h, --help               显示帮助
 `;
 
@@ -46,7 +47,7 @@ function parseArgs(argv) {
     format: 'markdown', out: null, failOn: 'none', verify: null,
     oldUuid: null, newUuid: null, mcpUrl: null,
     session: null, exportDir: null, verifyOut: null, uuid: null, force: false, updateBaseline: false,
-    project: null, git: false,
+    project: null, git: false, autostart: true,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -65,6 +66,7 @@ function parseArgs(argv) {
     else if (arg === '--update-baseline') options.updateBaseline = true;
     else if (arg === '--project') options.project = argv[++index];
     else if (arg === '--git') options.git = true;
+    else if (arg === '--no-autostart') options.autostart = false;
     else if (arg === '-h' || arg === '--help') options.help = true;
     else positional.push(arg);
   }
@@ -151,6 +153,7 @@ async function main() {
       mcpUrl: options.mcpUrl ?? config.mcpUrl,
       session: options.session,
       projectUuid: config.projectUuid,
+      autostart: options.autostart,
     });
     const epru = extractEpruFromEpro2(exported.buffer);
     await saveBaseline(dir, config, { epruContent: epru.content, side });
@@ -168,6 +171,7 @@ async function main() {
       const discovered = await discoverCurrentProject({
         mcpUrl: options.mcpUrl ?? 'http://127.0.0.1:3030/',
         session: options.session,
+        autostart: options.autostart,
       });
       projectUuid = discovered.projectUuid;
       projectName = discovered.projectName;
@@ -215,6 +219,7 @@ async function main() {
       mcpUrl: options.mcpUrl ?? config.mcpUrl,
       session: options.session,
       projectUuid: config.projectUuid,
+      autostart: options.autostart,
     });
     const epru = extractEpruFromEpro2(exported.buffer);
     const currentPath = path.resolve(dir, '.eprj3-lens', 'current.epru');
@@ -251,6 +256,7 @@ async function main() {
       session: options.session,
       oldUuid: options.oldUuid,
       newUuid: options.newUuid,
+      autostart: options.autostart,
     };
     let oldPath = args[0];
     let newPath = args[1];

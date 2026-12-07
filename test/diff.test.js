@@ -479,3 +479,80 @@ test('Git 联动：review 比 HEAD 与工作区', async () => {
     await review.cleanup();
   }
 });
+
+import { EventEmitter } from 'node:events';
+import { ensureMcpReachable } from '../src/index.js';
+
+function fakeChild({ fail = null } = {}) {
+  const child = new EventEmitter();
+  child.unref = () => { child.unreffed = true; };
+  queueMicrotask(() => child.emit(fail ? 'error' : 'spawn', fail ?? undefined));
+  return child;
+}
+
+test('MCP 自动拉起：已在跑不重复拉起，连不上时 spawn 并轮询', async () => {
+  let spawns = 0;
+  const up = await ensureMcpReachable({
+    fetchImpl: async () => ({ ok: true }),
+    spawnImpl: () => { spawns += 1; return fakeChild(); },
+  });
+  assert.equal(up.autostarted, false);
+  assert.equal(spawns, 0);
+
+  let reachable = false;
+  const spawned = [];
+  const started = await ensureMcpReachable({
+    mcpUrl: 'http://127.0.0.1:4040/',
+    fetchImpl: async () => { if (!reachable) throw new Error('ECONNREFUSED'); return { ok: true }; },
+    spawnImpl: (command, args, opts) => {
+      spawned.push({ command, args, opts });
+      reachable = true;
+      return fakeChild();
+    },
+    pollMs: 1,
+  });
+  assert.equal(started.autostarted, true);
+  assert.equal(started.command, 'lceda-pro');
+  assert.deepEqual(spawned[0].args, ['--mcp', 'http', '--port', '4040']);
+  assert.equal(spawned[0].opts.detached, true);
+});
+
+test('MCP 自动拉起：lceda-pro 不存在时 fallback easyeda-pro，全失败明确报错', async () => {
+  let reachable = false;
+  const enoent = Object.assign(new Error('spawn lceda-pro ENOENT'), { code: 'ENOENT' });
+  const started = await ensureMcpReachable({
+    fetchImpl: async () => { if (!reachable) throw new Error('down'); return { ok: true }; },
+    spawnImpl: (command) => {
+      if (command === 'lceda-pro') return fakeChild({ fail: enoent });
+      reachable = true;
+      return fakeChild();
+    },
+    pollMs: 1,
+  });
+  assert.equal(started.command, 'easyeda-pro');
+
+  await assert.rejects(
+    ensureMcpReachable({
+      fetchImpl: async () => { throw new Error('down'); },
+      spawnImpl: () => fakeChild({ fail: enoent }),
+      pollMs: 1,
+    }),
+    /自动拉起 MCP 失败.*手动启动 lceda-pro --mcp http --port 3030/,
+  );
+  await assert.rejects(
+    ensureMcpReachable({
+      autostart: false,
+      fetchImpl: async () => { throw new Error('down'); },
+      spawnImpl: () => { throw new Error('不该 spawn'); },
+    }),
+    /连不上.*lceda-pro --mcp http --port 3030/,
+  );
+  await assert.rejects(
+    ensureMcpReachable({
+      mcpUrl: 'https://example.ts.net/',
+      fetchImpl: async () => { throw new Error('down'); },
+      spawnImpl: () => { throw new Error('不该 spawn'); },
+    }),
+    /非本机地址无法自动拉起/,
+  );
+});

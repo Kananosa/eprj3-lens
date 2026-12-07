@@ -57,7 +57,7 @@ node ./src/cli.js inspect <工程目录>
 node ./src/cli.js diff <旧工程> <新工程> --verify <复核结果.json>
 ```
 
-一键复核（前置：桌面版已运行并登录，`lceda-pro --mcp http --port 3030` 可达）：
+一键复核（前置：桌面版已运行并登录；MCP 连不上时自动 spawn 本机 `lceda-pro --mcp http --port <配置端口>`，国际版 `easyeda-pro` fallback，`--no-autostart` 可关）：
 
 ```bash
 # 已有两版工程文件，只自动采集复核数据

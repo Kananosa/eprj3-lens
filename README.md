@@ -16,7 +16,7 @@ npx github:Kananosa/eprj3-lens review
 
 ## 用法
 
-前置：嘉立创EDA桌面版已运行并登录、工程已打开，MCP 可达（`lceda-pro --mcp http --port 3030`）。
+前置：嘉立创EDA桌面版已运行并登录、工程已打开；MCP 没开时程序会自动拉起。
 
 在工程目录里，首次运行一次：
 

@@ -3,6 +3,7 @@
 // 生成 --verify 用的复核 JSON。前置条件：桌面版已运行并登录，
 // MCP server 可达（本机默认 http://127.0.0.1:3030/）。拿不到数据时明确
 // 报错，不编造复核结论。
+import { spawn } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 import { parseBomCsv } from './verify.js';
 
@@ -134,6 +135,79 @@ export function extractEpruFromEpro2(buffer) {
   throw new Error('导出的工程文件里没有 .epru 条目');
 }
 
+// MCP 自动拉起：连接失败时 spawn 本机 lceda-pro（国际版 easyeda-pro
+// fallback），detached 不随 CLI 退出而死，轮询等可达。已有 MCP 在跑
+// 时探活成功、不会重复拉起。桌面版未开/未登录不在此列，后续会话
+// 检查仍如实报错。--no-autostart 可关。
+const MCP_COMMANDS = ['lceda-pro', 'easyeda-pro'];
+
+async function probeMcp(mcpUrl, fetchImpl) {
+  try {
+    await fetchImpl(mcpUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 0, method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'eprj3-lens', version: '0.1' } },
+      }),
+    });
+    return true; // 有 HTTP 响应即 MCP 在跑（状态码不论）
+  } catch {
+    return false;
+  }
+}
+
+function spawnDetached(spawnImpl, command, args) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawnImpl(command, args, { detached: true, stdio: 'ignore' });
+    } catch (error) {
+      resolve(error);
+      return;
+    }
+    child.once('error', (error) => resolve(error));
+    child.once('spawn', () => { child.unref(); resolve(null); });
+  });
+}
+
+export async function ensureMcpReachable({
+  mcpUrl = 'http://127.0.0.1:3030/',
+  autostart = true,
+  fetchImpl = fetch,
+  spawnImpl = spawn,
+  commands = MCP_COMMANDS,
+  timeoutMs = 15000,
+  pollMs = 500,
+} = {}) {
+  if (await probeMcp(mcpUrl, fetchImpl)) return { autostarted: false };
+  const url = new URL(mcpUrl);
+  const port = url.port ? Number(url.port) : 3030;
+  const manual = `lceda-pro --mcp http --port ${port}`;
+  if (!autostart) {
+    throw new Error(`连不上嘉立创EDA桌面版 MCP（${mcpUrl}）：请确认桌面版已运行并登录，且已启动 ${manual}`);
+  }
+  if (!['127.0.0.1', 'localhost', '::1'].includes(url.hostname)) {
+    throw new Error(`连不上嘉立创EDA桌面版 MCP（${mcpUrl}）：非本机地址无法自动拉起，请在桌面版所在机器启动 ${manual}`);
+  }
+  let lastError = null;
+  let started = null;
+  for (const command of commands) {
+    lastError = await spawnDetached(spawnImpl, command, ['--mcp', 'http', '--port', String(port)]);
+    if (!lastError) { started = command; break; }
+    if (lastError.code !== 'ENOENT') break;
+  }
+  if (!started) {
+    throw new Error(`自动拉起 MCP 失败（${commands.join('/')} 不可用：${lastError?.message ?? '未知错误'}），请手动启动 ${manual}，并确认桌面版已运行并登录`);
+  }
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    if (await probeMcp(mcpUrl, fetchImpl)) return { autostarted: true, command: started };
+  }
+  throw new Error(`已拉起 ${started} --mcp http --port ${port}，但 ${Math.round(timeoutMs / 1000)} 秒内 MCP 仍不可达（${mcpUrl}），请确认桌面版已运行并登录，或手动启动 ${manual}`);
+}
+
 // MCP streamable HTTP 最小客户端（与桌面版 lceda-pro --mcp http 对话）。
 export function createMcpClient(mcpUrl, fetchImpl = fetch) {
   let sessionId = null;
@@ -232,8 +306,9 @@ export async function exportProject(client, session, projectUuid) {
 }
 
 // 一键采集两版复核数据，返回可直接喂给 --verify / applyVerification 的对象。
-export async function collectVerification({ mcpUrl = 'http://127.0.0.1:3030/', session = null, oldUuid, newUuid, fetchImpl } = {}) {
+export async function collectVerification({ mcpUrl = 'http://127.0.0.1:3030/', session = null, oldUuid, newUuid, fetchImpl, autostart, spawnImpl } = {}) {
   if (!oldUuid || !newUuid) throw new Error('一键复核需要 --old-uuid 与 --new-uuid');
+  await ensureMcpReachable({ mcpUrl, autostart, fetchImpl, spawnImpl });
   const client = createMcpClient(mcpUrl, fetchImpl);
   await client.initialize();
   const sessionId = await findSession(client, session);
@@ -250,8 +325,9 @@ export async function collectVerification({ mcpUrl = 'http://127.0.0.1:3030/', s
   };
 }
 
-export async function collectWithExports({ mcpUrl = 'http://127.0.0.1:3030/', session = null, oldUuid, newUuid, fetchImpl } = {}) {
+export async function collectWithExports({ mcpUrl = 'http://127.0.0.1:3030/', session = null, oldUuid, newUuid, fetchImpl, autostart, spawnImpl } = {}) {
   if (!oldUuid || !newUuid) throw new Error('一键复核需要 --old-uuid 与 --new-uuid');
+  await ensureMcpReachable({ mcpUrl, autostart, fetchImpl, spawnImpl });
   const client = createMcpClient(mcpUrl, fetchImpl);
   await client.initialize();
   const sessionId = await findSession(client, session);
@@ -281,7 +357,8 @@ if (!info || !info.uuid) throw new Error('桌面版当前没有打开的工程�
 return { projectUuid: info.uuid, projectName: info.friendlyName || info.name || null };
 `;
 
-export async function discoverCurrentProject({ mcpUrl = 'http://127.0.0.1:3030/', session = null, fetchImpl } = {}) {
+export async function discoverCurrentProject({ mcpUrl = 'http://127.0.0.1:3030/', session = null, fetchImpl, autostart, spawnImpl } = {}) {
+  await ensureMcpReachable({ mcpUrl, autostart, fetchImpl, spawnImpl });
   const client = createMcpClient(mcpUrl, fetchImpl);
   await client.initialize();
   const sessionId = await findSession(client, session);
@@ -289,8 +366,9 @@ export async function discoverCurrentProject({ mcpUrl = 'http://127.0.0.1:3030/'
 }
 
 // 单工程采集：导出工程文件 + DRC/网表/BOM（init 建基线、review 采当前版用）。
-export async function collectSingle({ mcpUrl = 'http://127.0.0.1:3030/', session = null, projectUuid, fetchImpl } = {}) {
+export async function collectSingle({ mcpUrl = 'http://127.0.0.1:3030/', session = null, projectUuid, fetchImpl, autostart, spawnImpl } = {}) {
   if (!projectUuid) throw new Error('采集需要 projectUuid');
+  await ensureMcpReachable({ mcpUrl, autostart, fetchImpl, spawnImpl });
   const client = createMcpClient(mcpUrl, fetchImpl);
   await client.initialize();
   const sessionId = await findSession(client, session);
