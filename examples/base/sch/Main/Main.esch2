@@ -1,0 +1,13 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE"}|
+{"type":"META","ticket":2,"id":"META"}||{"title":"Main"}|
+{"type":"COMPONENT","ticket":10,"id":"c-u1"}||{"designator":"U1","value":"NE555","footprint":"SOP-8","x":1000,"y":1000}|
+{"type":"COMPONENT","ticket":11,"id":"c-r7"}||{"designator":"R7","value":"10k","footprint":"0603","x":1600,"y":1000}|
+{"type":"COMPONENT","ticket":12,"id":"c-c4"}||{"designator":"C4","value":"100nF","footprint":"0603","x":1600,"y":1400}|
+{"type":"PIN","ticket":20,"id":"p-u1-1"}||{"parentId":"c-u1","pinNumber":"1","net":"GND"}|
+{"type":"PIN","ticket":21,"id":"p-u1-8"}||{"parentId":"c-u1","pinNumber":"8","net":"VCC_3V3"}|
+{"type":"PIN","ticket":22,"id":"p-r7-1"}||{"parentId":"c-r7","pinNumber":"1","net":"VCC_3V3"}|
+{"type":"PIN","ticket":23,"id":"p-r7-2"}||{"parentId":"c-r7","pinNumber":"2","net":"NET_LED_K"}|
+{"type":"NETLABEL","ticket":30,"id":"n-vcc"}||{"name":"VCC_3V3"}|
+{"type":"NETLABEL","ticket":31,"id":"n-gnd"}||{"name":"GND"}|
+{"type":"NETLABEL","ticket":32,"id":"n-led"}||{"name":"NET_LED_K"}|
+{"type":"WIRE","ticket":40,"id":"w-led"}||{"net":"NET_LED_K"}|

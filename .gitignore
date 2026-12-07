@@ -1,0 +1,4 @@
+node_modules/
+report.json
+report.md
+.DS_Store

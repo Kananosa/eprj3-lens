@@ -1,0 +1,6 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"PCB"}|
+{"type":"META","ticket":2,"id":"META"}||{"title":"PCB1"}|
+{"type":"COMPONENT","ticket":10,"id":"pcb-u1"}||{"designator":"U1","value":"NE555","footprint":"SOP-8","x":1000,"y":1000,"rotation":0,"layer":"TOP"}|
+{"type":"COMPONENT","ticket":11,"id":"pcb-r7"}||{"designator":"R7","value":"10k","footprint":"0603","x":1600,"y":1000,"rotation":0,"layer":"TOP"}|
+{"type":"COMPONENT","ticket":12,"id":"pcb-c4"}||{"designator":"C4","value":"100nF","footprint":"0603","x":1600,"y":1400,"rotation":0,"layer":"TOP"}|
+{"type":"COMPONENT","ticket":13,"id":"pcb-d1"}||{"designator":"D1","value":"LED_RED","footprint":"0603","x":2100,"y":1000,"rotation":0,"layer":"TOP"}|
