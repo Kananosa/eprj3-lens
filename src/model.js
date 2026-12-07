@@ -1,3 +1,5 @@
+import { collectSymbolPins, inferSchematicPinNets } from './schpins.js';
+
 const VOLATILE_KEYS = new Set([
   'ticket',
   'client',
@@ -94,6 +96,7 @@ function extractComponent(document, record, attributesByParent, library) {
     x: firstValue(payload, ['x', 'centerX', 'positionX']),
     y: firstValue(payload, ['y', 'centerY', 'positionY']),
     rotation: normalizeAngle(firstValue(payload, ['rotation', 'angle', 'rotate'])),
+    isMirror: payload.isMirror === true,
     layer: firstValue(payload, ['layer', 'layerName', 'layerId']),
     attributes: allAttrs,
   };
@@ -139,7 +142,7 @@ export function buildModel(project) {
   const ensureNet = (name, documentPath) => {
     if (!name) return null;
     if (!nets.has(name)) {
-      nets.set(name, { name, endpoints: new Set(), documents: new Set(), schLabels: 0 });
+      nets.set(name, { name, endpoints: new Set(), schEndpoints: new Set(), pcbEndpoints: new Set(), documents: new Set(), schLabels: 0 });
     }
     const net = nets.get(name);
     net.documents.add(documentPath);
@@ -160,7 +163,12 @@ export function buildModel(project) {
       if (Array.isArray(record.payload.pins)) {
         for (const pin of record.payload.pins) {
           const net = ensureNet(netNameOf(pin), document.path);
-          if (net) net.endpoints.add(endpointLabel(component, pin));
+          if (net) {
+            const label = endpointLabel(component, pin);
+            net.endpoints.add(label);
+            if (document.kind === 'schematic') net.schEndpoints.add(label);
+            if (document.kind === 'pcb') net.pcbEndpoints.add(label);
+          }
         }
       }
     }
@@ -183,7 +191,10 @@ export function buildModel(project) {
       if (['PIN', 'PAD'].includes(record.type)) {
         const net = ensureNet(netNameOf(record.payload), document.path);
         if (net) {
-          net.endpoints.add(endpointLabel(componentsById.get(parentIdOf(record.payload)), record.payload));
+          const label = endpointLabel(componentsById.get(parentIdOf(record.payload)), record.payload);
+          net.endpoints.add(label);
+          if (document.kind === 'schematic') net.schEndpoints.add(label);
+          if (document.kind === 'pcb') net.pcbEndpoints.add(label);
         }
       }
 
@@ -193,12 +204,14 @@ export function buildModel(project) {
         const padNumber = tuple?.[2] ?? null;
         const net = ensureNet(netNameOf(record.payload), document.path);
         if (net) {
-          net.endpoints.add(endpointLabel(
+          const label = endpointLabel(
             componentsById.get(componentId),
             record.payload,
             componentId,
             padNumber,
-          ));
+          );
+          net.endpoints.add(label);
+          net.pcbEndpoints.add(label);
         }
       }
 
@@ -214,6 +227,33 @@ export function buildModel(project) {
           payload,
         });
       }
+    }
+  }
+
+  // 原理图引脚级端点推断：符号引脚坐标 + 导线段 + NET 标签。
+  // 推断结果并入 schEndpoints；无法可靠推断的引脚进 schPinUncertain。
+  const schPinNets = new Map();
+  const schPinUncertain = [];
+  const symbols = collectSymbolPins(project.documents);
+  for (const document of project.documents) {
+    if (document.kind !== 'schematic') continue;
+    const docComponents = components.filter(
+      (component) => component.documentKind === 'schematic'
+        && (component.documentId === (document.uuid ?? document.path)),
+    );
+    const inferred = inferSchematicPinNets(document, docComponents, symbols);
+    for (const [endpoint, netName] of inferred.pinNets) {
+      schPinNets.set(endpoint, netName);
+      const net = ensureNet(netName, document.path);
+      net.endpoints.add(endpoint);
+      net.schEndpoints.add(endpoint);
+    }
+    schPinUncertain.push(...inferred.uncertain);
+  }
+  // PIN 记录直接带网络名时（部分导出格式）同样计入引脚映射。
+  for (const net of nets.values()) {
+    for (const endpoint of net.schEndpoints) {
+      if (!schPinNets.has(endpoint)) schPinNets.set(endpoint, net.name);
     }
   }
 
@@ -256,10 +296,14 @@ export function buildModel(project) {
       .map((net) => ({
         name: net.name,
         endpoints: [...net.endpoints].sort(),
+        schEndpoints: [...net.schEndpoints].sort(),
+        pcbEndpoints: [...net.pcbEndpoints].sort(),
         documents: [...net.documents].sort(),
         schLabels: net.schLabels,
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
+    schPinNets: Object.fromEntries([...schPinNets.entries()].sort()),
+    schPinUncertain: schPinUncertain.sort((a, b) => a.endpoint.localeCompare(b.endpoint)),
     bom,
     genericRecords,
   };

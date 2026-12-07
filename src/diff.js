@@ -175,7 +175,79 @@ function endpointKey(net) {
   return net.endpoints.join('\u0000');
 }
 
-function diffNets(oldModel, newModel, items) {
+
+// 原理图引脚级判定：用推断出的引脚->网络映射区分改名与改接。
+// 返回已解释的网络名集合，标签计数/增删报告对这些网络不再重复报告。
+function diffSchematicPins(oldModel, newModel, items) {
+  const explained = new Set();
+  const oldPins = oldModel.schPinNets ?? {};
+  const newPins = newModel.schPinNets ?? {};
+  if (Object.keys(oldPins).length === 0 && Object.keys(newPins).length === 0) return explained;
+
+  const endpointsByNet = (pins) => {
+    const map = new Map();
+    for (const [endpoint, net] of Object.entries(pins)) {
+      if (!map.has(net)) map.set(net, []);
+      map.get(net).push(endpoint);
+    }
+    for (const list of map.values()) list.sort();
+    return map;
+  };
+  const oldByNet = endpointsByNet(oldPins);
+  const newByNet = endpointsByNet(newPins);
+
+  // 改名：旧网络消失、新网络出现、引脚端点集合完全一致且候选唯一。
+  const renameMap = new Map();
+  const claimedNew = new Set();
+  for (const [before, endpoints] of oldByNet) {
+    if (newByNet.has(before) || endpoints.length === 0) continue;
+    const candidates = [...newByNet.entries()]
+      .filter(([after, list]) => !oldByNet.has(after) && !claimedNew.has(after)
+        && list.join('\u0000') === endpoints.join('\u0000'));
+    if (candidates.length !== 1) continue;
+    const [after] = candidates[0];
+    renameMap.set(before, after);
+    claimedNew.add(after);
+    explained.add(before);
+    explained.add(after);
+    items.push({
+      category: 'net.renamed',
+      severity: POWER_NET.test(before) || POWER_NET.test(after) ? 'high' : 'medium',
+      subject: `${before} → ${after}`,
+      summary: `网络 ${before} 改名为 ${after}，原理图引脚端点集合不变（${endpoints.join(', ')}）`,
+      before: { name: before, schEndpoints: endpoints },
+      after: { name: after, schEndpoints: endpoints },
+    });
+  }
+
+  // 改接：同一引脚在两版连到不同网络（改名解释掉的不算）。
+  const rewires = new Map();
+  for (const [endpoint, before] of Object.entries(oldPins)) {
+    const after = newPins[endpoint];
+    if (!after || after === before) continue;
+    if (renameMap.get(before) === after) continue;
+    const key = `${before}\u0000${after}`;
+    if (!rewires.has(key)) rewires.set(key, { before, after, endpoints: [] });
+    rewires.get(key).endpoints.push(endpoint);
+    explained.add(before);
+    explained.add(after);
+  }
+  for (const { before, after, endpoints } of rewires.values()) {
+    endpoints.sort();
+    items.push({
+      category: 'net.rewired',
+      severity: POWER_NET.test(before) || POWER_NET.test(after) ? 'high' : 'medium',
+      subject: `${before} → ${after}`,
+      summary: `原理图引脚改接：${endpoints.join(', ')} 从 ${before} 改接到 ${after}`,
+      before: { name: before, schEndpoints: endpoints },
+      after: { name: after, schEndpoints: endpoints },
+      changes: { movedEndpoints: endpoints, from: before, to: after },
+    });
+  }
+  return explained;
+}
+
+function diffNets(oldModel, newModel, items, explainedSchNets = new Set()) {
   const oldNets = new Map(oldModel.nets.map((net) => [net.name, net]));
   const newNets = new Map(newModel.nets.map((net) => [net.name, net]));
   const removed = [...oldNets.values()].filter((net) => !newNets.has(net.name));
@@ -201,7 +273,7 @@ function diffNets(oldModel, newModel, items) {
     }
   }
 
-  for (const net of removed.filter((item) => !renamedRemoved.has(item.name))) {
+  for (const net of removed.filter((item) => !renamedRemoved.has(item.name) && !explainedSchNets.has(item.name))) {
     items.push({
       category: 'net.removed',
       severity: POWER_NET.test(net.name) ? 'high' : 'medium',
@@ -211,7 +283,7 @@ function diffNets(oldModel, newModel, items) {
       after: null,
     });
   }
-  for (const net of added.filter((item) => !renamedAdded.has(item.name))) {
+  for (const net of added.filter((item) => !renamedAdded.has(item.name) && !explainedSchNets.has(item.name))) {
     items.push({
       category: 'net.added',
       severity: POWER_NET.test(net.name) ? 'high' : 'medium',
@@ -224,11 +296,18 @@ function diffNets(oldModel, newModel, items) {
 
   for (const [name, before] of oldNets) {
     const after = newNets.get(name);
-    if (!after || endpointKey(before) === endpointKey(after)) continue;
-    const beforeSet = new Set(before.endpoints);
-    const afterSet = new Set(after.endpoints);
-    const addedEndpoints = after.endpoints.filter((endpoint) => !beforeSet.has(endpoint));
-    const removedEndpoints = before.endpoints.filter((endpoint) => !afterSet.has(endpoint));
+    if (!after) continue;
+    if (explainedSchNets.has(name) && (before.schEndpoints?.length || after.schEndpoints?.length)) continue;
+    // 有 PCB 端点时按 PCB 端点比（原理图侧已由引脚推断判定，
+    // 不能让原理图端点掩盖 PCB 未同步/器件删除造成的端点变化）。
+    const usePcb = (before.pcbEndpoints?.length ?? 0) > 0 || (after.pcbEndpoints?.length ?? 0) > 0;
+    const beforeEndpoints = usePcb ? (before.pcbEndpoints ?? []) : before.endpoints;
+    const afterEndpoints = usePcb ? (after.pcbEndpoints ?? []) : after.endpoints;
+    if (beforeEndpoints.join('\u0000') === afterEndpoints.join('\u0000')) continue;
+    const beforeSet = new Set(beforeEndpoints);
+    const afterSet = new Set(afterEndpoints);
+    const addedEndpoints = afterEndpoints.filter((endpoint) => !beforeSet.has(endpoint));
+    const removedEndpoints = beforeEndpoints.filter((endpoint) => !afterSet.has(endpoint));
     items.push({
       category: 'net.rewired',
       severity: POWER_NET.test(name) ? 'high' : 'medium',
@@ -244,6 +323,7 @@ function diffNets(oldModel, newModel, items) {
   // （PCB 未同步时 PAD_NET 仍是旧名，端点集合看不出变化）
   for (const [name, before] of oldNets) {
     const after = newNets.get(name);
+    if (explainedSchNets.has(name)) continue;
     const beforeLabels = before.schLabels ?? 0;
     const afterLabels = after?.schLabels ?? 0;
     if (beforeLabels === afterLabels) continue;
@@ -257,7 +337,7 @@ function diffNets(oldModel, newModel, items) {
     });
   }
   for (const [name, after] of newNets) {
-    if (oldNets.has(name) || !(after.schLabels > 0)) continue;
+    if (oldNets.has(name) || !(after.schLabels > 0) || explainedSchNets.has(name)) continue;
     items.push({
       category: 'net.label-changed',
       severity: POWER_NET.test(name) ? 'high' : 'medium',
@@ -312,7 +392,7 @@ function diffBom(oldModel, newModel, items) {
 }
 
 function diffGenericRecords(oldModel, newModel, items) {
-  const specialized = new Set(['COMPONENT', 'ATTR', 'PIN', 'PAD', 'PAD_NET', 'NET', 'NETLABEL', 'PORT', 'WIRE']);
+  const specialized = new Set(['COMPONENT', 'ATTR', 'PIN', 'PAD', 'PAD_NET', 'NET', 'NETLABEL', 'PORT', 'WIRE', 'LINE']);
   const groups = new Map();
   const add = (record, change) => {
     if (specialized.has(record.type)) return;
@@ -374,7 +454,8 @@ function buildChecklist(items) {
 export function diffModels(oldModel, newModel) {
   const items = [];
   diffComponents(oldModel, newModel, items);
-  diffNets(oldModel, newModel, items);
+  const explainedSchNets = diffSchematicPins(oldModel, newModel, items);
+  diffNets(oldModel, newModel, items, explainedSchNets);
   diffBom(oldModel, newModel, items);
   diffGenericRecords(oldModel, newModel, items);
 

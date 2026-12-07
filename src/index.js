@@ -15,6 +15,8 @@ export async function inspectProject(projectPath) {
     documents: model.documents,
     components: model.components,
     nets: model.nets,
+    schPinNets: model.schPinNets,
+    schPinUncertain: model.schPinUncertain,
     bom: model.bom,
   };
 }

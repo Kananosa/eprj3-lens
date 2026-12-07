@@ -188,3 +188,62 @@ test('无复核数据时仍标 not-run，非法复核数据报错', async () => 
     /复核文件/,
   );
 });
+
+test('原理图引脚级推断：改名与改接按引脚判定，NC 脚标不确定', async () => {
+  // 符号：2 脚器件，局部坐标 (-20,0)=1 脚、(20,0)=2 脚
+  const symbol = [
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"SYMBOL","uuid":"sym-r"}|',
+    '{"type":"META","ticket":2,"id":"META"}||{"title":"R"}|',
+    '{"type":"PIN","ticket":3,"id":"e7"}||{"partId":"R.1","x":-20,"y":0}|',
+    '{"type":"ATTR","ticket":4,"id":"a1"}||{"parentId":"e7","key":"Pin Number","value":"1"}|',
+    '{"type":"PIN","ticket":5,"id":"e3"}||{"partId":"R.1","x":20,"y":0}|',
+    '{"type":"ATTR","ticket":6,"id":"a2"}||{"parentId":"e3","key":"Pin Number","value":"2"}|',
+  ];
+  const component = (id, refdes, x) => [
+    `{"type":"COMPONENT","ticket":10,"id":"${id}"}||{"partId":"R.1","x":${x},"y":0,"rotation":0,"isMirror":false}|`,
+    `{"type":"ATTR","ticket":11,"id":"${id}-d"}||{"parentId":"${id}","key":"Designator","value":"${refdes}"}|`,
+    `{"type":"ATTR","ticket":12,"id":"${id}-s"}||{"parentId":"${id}","key":"Symbol","value":"sym-r"}|`,
+  ];
+  const stub = (wireId, pinX, net) => [
+    `{"type":"WIRE","ticket":20,"id":"${wireId}"}||{"zIndex":1}|`,
+    `{"type":"LINE","ticket":21,"id":"${wireId}-l"}||{"startX":${pinX},"startY":0,"endX":${pinX + 30},"endY":0,"lineGroup":"${wireId}"}|`,
+    `{"type":"ATTR","ticket":22,"id":"${wireId}-n"}||{"parentId":"${wireId}","key":"NET","value":"${net}","x":${pinX + 10},"y":0}|`,
+  ];
+  const make = (timingNet, ledNet) => [
+    ...symbol,
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"sch-1"}|',
+    '{"type":"META","ticket":2,"id":"META"}||{"title":"P1"}|',
+    ...component('c-r7', 'R7', 100),   // 引脚 80 / 120
+    ...component('c-led1', 'LED1', 300), // 引脚 280 / 320
+    ...component('c-r9', 'R9', 500),  // 引脚 480 / 520（2 脚无导线，NC）
+    ...stub('w-timing', 120, timingNet),
+    ...stub('w-led', 320, ledNet),
+    ...stub('w-r9', 480, 'LED_K'),
+    '',
+  ].join('\n');
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-'));
+  const oldFile = path.join(temp, 'a.epru');
+  const newFile = path.join(temp, 'b.epru');
+  await writeFile(oldFile, make('TIMING', 'LED_K'), 'utf8');
+  await writeFile(newFile, make('TIMING_NODE', 'GND'), 'utf8');
+
+  const result = await diffProjects(oldFile, newFile);
+  assert.ok(result.items.some(
+    (item) => item.category === 'net.renamed' && item.subject === 'TIMING → TIMING_NODE'
+      && item.summary.includes('R7.2'),
+  ));
+  assert.ok(result.items.some(
+    (item) => item.category === 'net.rewired' && item.summary.includes('LED1.2 从 LED_K 改接到 GND')
+      && item.severity === 'high',
+  ));
+  // 引脚判定已解释的网络不再重复报标签计数
+  assert.ok(!result.items.some((item) => item.category === 'net.label-changed'));
+
+  const { inspectProject } = await import('../src/index.js');
+  const inspected = await inspectProject(oldFile);
+  assert.equal(inspected.schPinNets['R7.2'], 'TIMING');
+  assert.equal(inspected.schPinNets['LED1.2'], 'LED_K');
+  assert.ok(inspected.schPinUncertain.some(
+    (item) => item.endpoint === 'R9.2' && item.reason === 'no-wire',
+  ));
+});
