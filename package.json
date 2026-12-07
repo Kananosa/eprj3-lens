@@ -1,1 +1,18 @@
-{"bin":{"eprj3-lens":"./src/cli.js"},"description":"嘉立创EDA .eprj3 工程语义 Diff 与 AI 评审助手","engines":{"node":">=18"},"exports":"./src/index.js","license":"MIT","name":"eprj3-lens","scripts":{"demo":"node ./src/cli.js diff examples/base examples/changed","test":"node --test"},"type":"module","version":"0.1.0"}
+{
+  "bin": {
+    "eprj3-lens": "./src/cli.js"
+  },
+  "description": "嘉立创EDA .eprj3 工程语义 Diff 与 AI 评审助手",
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": "./src/index.js",
+  "license": "AGPL-3.0-only",
+  "name": "eprj3-lens",
+  "scripts": {
+    "demo": "node ./src/cli.js diff examples/base examples/changed",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

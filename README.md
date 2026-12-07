@@ -112,4 +112,5 @@ AI 只接收结构化 Diff。报告中的每条变更都有 `D001` 形式的编�
 
 ## License
 
-MIT
+
+AGPL-3.0-only，见 [LICENSE](LICENSE)。
