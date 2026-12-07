@@ -252,7 +252,8 @@ export function createMcpClient(mcpUrl, fetchImpl = fetch) {
         capabilities: {},
         clientInfo: { name: 'eprj3-lens', version: '0.1' },
       });
-      await post({ jsonrpc: '2.0', method: 'notifications/initialized' });
+      // 无状态 MCP 服务器可能拒绝该通知（实测 lceda-pro 返回 -32601），通知失败不影响后续调用。
+      try { await post({ jsonrpc: '2.0', method: 'notifications/initialized' }); } catch { /* best effort */ }
     },
     async callCli(path, input) {
       const result = await rpc('tools/call', {
