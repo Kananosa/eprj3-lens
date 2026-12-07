@@ -396,7 +396,7 @@ function diffGenericRecords(oldModel, newModel, items) {
   const groups = new Map();
   const add = (record, change) => {
     if (specialized.has(record.type)) return;
-    const key = `${record.document}\u0000${record.type}`;
+    const key = `${record.documentId ?? record.document}\u0000${record.type}`;
     if (!groups.has(key)) {
       groups.set(key, {
         document: record.document,

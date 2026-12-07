@@ -12,6 +12,14 @@ const VOLATILE_KEYS = new Set([
   'zIndex',
 ]);
 
+// 文档身份：优先 DOCHEAD uuid；无 uuid 时用段序号（.epru 内 path 形如
+// 文件名#段号），避免两版文件名不同把同一文档拆成两份。
+function documentIdentity(document) {
+  if (document.uuid) return document.uuid;
+  const hash = document.path.lastIndexOf('#');
+  return hash >= 0 ? document.path.slice(hash) : document.path;
+}
+
 function firstValue(object, keys) {
   for (const key of keys) {
     if (object?.[key] !== undefined && object?.[key] !== null && object?.[key] !== '') {
@@ -74,7 +82,7 @@ function extractComponent(document, record, attributesByParent, library) {
 
   return {
     document: document.path,
-    documentId: document.uuid ?? document.path,
+    documentId: documentIdentity(document),
     documentKind: document.kind,
     id: record.id,
     uniqueId: firstValue(allAttrs, ['uniqueid']),
@@ -219,8 +227,9 @@ export function buildModel(project) {
         const payload = Object.fromEntries(
           Object.entries(record.payload).filter(([key]) => !VOLATILE_KEYS.has(key)),
         );
-        genericRecords.set(`${document.uuid ?? document.path}\u0000${record.type}\u0000${record.id}`, {
+        genericRecords.set(`${documentIdentity(document)}\u0000${record.type}\u0000${record.id}`, {
           document: document.path,
+          documentId: documentIdentity(document),
           documentKind: document.kind,
           type: record.type,
           id: record.id,
@@ -239,7 +248,7 @@ export function buildModel(project) {
     if (document.kind !== 'schematic') continue;
     const docComponents = components.filter(
       (component) => component.documentKind === 'schematic'
-        && (component.documentId === (document.uuid ?? document.path)),
+        && (component.documentId === documentIdentity(document)),
     );
     const inferred = inferSchematicPinNets(document, docComponents, symbols);
     for (const [endpoint, netName] of inferred.pinNets) {

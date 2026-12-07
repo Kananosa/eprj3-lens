@@ -126,6 +126,24 @@ test('.epru 工程文件可解析，文件名不同不产生误报', async () =>
   assert.equal(result.summary.total, 0);
 });
 
+test('无 uuid 文档的通用记录不因文件名不同拆成两条', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-'));
+  const make = (value) => [
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"sch-uuid-1"}|',
+    '{"type":"DOCHEAD","ticket":1}||{"docType":"PANEL"}|',
+    `{"type":"ELE_PLACEHOLDER","ticket":10,"id":"placeholder1"}||{"value":"${value}"}|`,
+    '',
+  ].join('\n');
+  const oldFile = path.join(temp, 'baseline.epru');
+  const newFile = path.join(temp, 'copy.epru');
+  await writeFile(oldFile, make('a'), 'utf8');
+  await writeFile(newFile, make('b'), 'utf8');
+  const result = await diffProjects(oldFile, newFile);
+  const records = result.items.filter((item) => item.category === 'records.changed');
+  assert.equal(records.length, 1);
+  assert.deepEqual(records[0].changes.changed, ['placeholder1']);
+});
+
 test('原理图网络标签计数变化被报告（改名/改接痕迹）', async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'eprj3-lens-'));
   const make = (net) => [
