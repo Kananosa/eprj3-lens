@@ -133,6 +133,7 @@ npm test
 | 异常与无语义变化处理 | 已完成 MVP | 自动化测试 |
 | 日常入口与报告形态 | 已完成 | `init` 存基线 + 无参数 `review`；HTML 高亮报告；本地网页 GUI 按钮操作 |
 | 可运行测试案例 | 已完成 | 上面 3 个案例可直接运行；`npm test` 23/23 通过 |
+| PR 自动评论 | 已完成（示例 workflow） | 复制到工程仓库后，PR 改动工程文件即贴语义 Diff 评论并原地更新；YAML 已本地解析校验，未在真实仓库跑过 |
 
 ## 模型记录
 
@@ -174,3 +175,14 @@ eprj3-lens gui --port 3210 --no-open
 ```
 
 在工程目录运行。页面三个按钮：首次存基线（init）、评审当前版（review，报告用 HTML 高亮呈现在页面下方）、更新基线（snapshot，覆盖前确认）。服务只绑 `127.0.0.1`，按钮复用现有 CLI 命令；POST 带页面内随机 token，防止其他网站借浏览器向本地服务发请求。同一时间只跑一个操作。
+
+## GitHub Action：PR 自动评论
+
+工程仓库里放一份 workflow，PR 改动工程文件时自动把语义 Diff 贴到 PR 评论：
+
+```bash
+mkdir -p .github/workflows
+cp examples/github-action/eprj3-lens-pr-comment.yml .github/workflows/
+```
+
+它比对 PR 的 base 与 head 两个 commit（`eprj3-lens diff <base> <head> --format markdown`），同一 PR 只维护一条评论、推送新 commit 时原地更新，报告超长自动截断。前提是工程文件已进 git 且仓库内只有一个工程（多个时给 diff 加 `--project <仓库内路径>`）；fork 的 PR 没有写权限会直接跳过。CI 里没有嘉立创EDA桌面版，报告中 EDA CLI 复核如实标未运行。基线 commit 里尚无工程文件（工程在 PR 里首次加入）时 diff 会报错，workflow 随之失败——这种 PR 本身就是新增工程，不需要 Diff 评论。

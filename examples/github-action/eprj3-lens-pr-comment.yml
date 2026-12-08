@@ -1,0 +1,78 @@
+# EPRJ3 Lens PR 自动评论
+#
+# 用法：把本文件复制到工程仓库的 .github/workflows/eprj3-lens-pr-comment.yml
+# 前提：嘉立创EDA 工程文件（.eprj3 目录 / .epru / .epro2）已进 git，
+#       且仓库里只有一个工程；多个工程时给 diff 加 --project <仓库内路径>。
+# 效果：PR 改动工程文件时，自动比对 base 与 head 两个 commit，
+#       把语义 Diff 报告贴为 PR 评论；同一 PR 只维护一条，推送新 commit 时原地更新。
+# 注意：fork 来的 PR 拿不到写权限，本 workflow 直接跳过（不用 pull_request_target，
+#       避免在特权上下文里跑外部代码）。报告里 EDA CLI 复核标未运行——CI 里没有桌面版。
+
+name: EPRJ3 Lens PR comment
+
+on:
+  pull_request:
+    paths:
+      - '**/*.eprj3'
+      - '**/*.esch2'
+      - '**/*.epcb2'
+      - '**/*.epru'
+      - '**/*.epro2'
+      - '.github/workflows/eprj3-lens-pr-comment.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: eprj3-lens-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  comment:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 生成语义 Diff 报告
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx --yes github:Kananosa/eprj3-lens diff "$BASE_SHA" "$HEAD_SHA" \
+            --format markdown --out eprj3-lens-report.md
+          { echo '<!-- eprj3-lens-pr-comment -->'; cat eprj3-lens-report.md; } \
+            > eprj3-lens-comment.md
+
+      - name: 贴到 PR（已有则更新）
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- eprj3-lens-pr-comment -->';
+            let body = fs.readFileSync('eprj3-lens-comment.md', 'utf8');
+            // GitHub 评论上限 65536 字符，超长截断并注明
+            if (body.length > 65000) {
+              body = body.slice(0, 64900) + '\n\n_报告过长，已截断；完整报告请本地运行 eprj3-lens diff 查看。_';
+            }
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner, repo, issue_number, per_page: 100 },
+            );
+            const existing = comments.find(
+              (c) => c.user && c.user.type === 'Bot' && c.body && c.body.includes(marker),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

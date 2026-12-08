@@ -35,6 +35,8 @@ eprj3-lens review
 
 工程已进 git 时也可直接 `eprj3-lens diff HEAD~1 HEAD` 比两个 commit。加 `--format html --out report.html` 出单文件高亮报告（左清单右板图）。不想敲命令就 `eprj3-lens gui`，浏览器里点按钮操作。
 
+工程进 git 后还能让 GitHub Action 在 PR 里自动贴语义 Diff 评论，示例 workflow 在 [examples/github-action/](examples/github-action/eprj3-lens-pr-comment.yml)。
+
 没装到 PATH 时把 `eprj3-lens` 换成 `node ./src/cli.js`。显式比对两个工程文件、验收表、模型记录等细节见 [docs/details.md](docs/details.md)。
 
 ## License
