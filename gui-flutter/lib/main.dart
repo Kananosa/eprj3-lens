@@ -3,6 +3,7 @@
 // 后端逻辑在 backend.dart：spawn 系统 Node 跑随包 CLI、git clone/log/diff。
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:prism_ui/icons/glyphs.dart' as prism;
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -16,7 +17,8 @@ void main() => runApp(const LensApp());
 
 /// prism_ui 组件自己显示的字符串（中文）。
 class AppUiLocalizations extends prism.UiLocalizations {
-  const AppUiLocalizations();
+  // UiLocalizations 没有 const 构造，这里也不能 const。
+  AppUiLocalizations();
 
   static const delegate = _AppUiLocalizationsDelegate();
 
@@ -71,7 +73,7 @@ class _AppUiLocalizationsDelegate
 
   @override
   Future<prism.UiLocalizations> load(Locale locale) async =>
-      const AppUiLocalizations();
+      AppUiLocalizations();
 
   @override
   bool shouldReload(_AppUiLocalizationsDelegate old) => false;
