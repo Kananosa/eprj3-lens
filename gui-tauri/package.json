@@ -1,0 +1,1 @@
+{"description":"EPRJ3 Lens Tauri GUI（不打包 Node，调用系统 PATH 里的 node）","devDependencies":{"@tauri-apps/cli":"^2.0.0"},"name":"eprj3-lens-gui","private":true,"scripts":{"build":"tauri build","dev":"tauri dev","tauri":"tauri"},"version":"0.1.0"}

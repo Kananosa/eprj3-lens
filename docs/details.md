@@ -134,6 +134,7 @@ npm test
 | 日常入口与报告形态 | 已完成 | `init` 存基线 + 无参数 `review`；HTML 高亮报告；本地网页 GUI 按钮操作 |
 | 可运行测试案例 | 已完成 | 上面 3 个案例可直接运行；`npm test` 23/23 通过 |
 | PR 自动评论 | 已完成（示例 workflow） | 复制到工程仓库后，PR 改动工程文件即贴语义 Diff 评论并原地更新；YAML 已本地解析校验，未在真实仓库跑过 |
+| 桌面 GUI（Tauri） | 壳子已搭，未实机编译验证 | `gui-tauri/` Tauri v2 零构建前端 + Rust 白名单命令，调用系统 Node 跑打包的 CLI；配置/JS 语法已校验，待有 Rust 工具链的机器编译运行确认 |
 
 ## 模型记录
 
@@ -175,6 +176,23 @@ eprj3-lens gui --port 3210 --no-open
 ```
 
 在工程目录运行。页面三个按钮：首次存基线（init）、评审当前版（review，报告用 HTML 高亮呈现在页面下方）、更新基线（snapshot，覆盖前确认）。服务只绑 `127.0.0.1`，按钮复用现有 CLI 命令；POST 带页面内随机 token，防止其他网站借浏览器向本地服务发请求。同一时间只跑一个操作。
+
+## 桌面 GUI（Tauri）
+
+`gui-tauri/` 是 Tauri v2 桌面壳子，前端零构建（纯 HTML/CSS/JS），Rust 后端只暴露白名单命令：选工程目录、读状态（`.eprj3-lens.json` + 基线时间 + 是否有报告）、读报告、跑 init/review/snapshot。选好工程目录后点按钮即可，review 的 HTML 报告嵌在窗口下方。
+
+取舍：**不打包 Node**。把 Node 二进制塞进安装包会让包涨到几十 MB、装完 130MB+；壳子改为运行时 spawn 系统 PATH 里的 `node`，跑随包附带（Tauri resources）的 `src/cli.js`。代价是机器上必须有 Node.js 18+ 且在 PATH 里，没有时界面会明确报错。图标目前是占位图，正式发布前用 `npm run tauri icon <源图>` 生成全套。
+
+构建需要 Rust 工具链（Linux 还需 webkit2gtk 等系统库，见 Tauri 官方前置要求）：
+
+```bash
+cd gui-tauri
+npm install
+npm run dev     # 开发运行
+npm run build   # 打包安装包
+```
+
+当前状态：壳子已搭好并做过配置与前端语法校验，但尚未在有 Rust 工具链的机器上实机编译运行验证。
 
 ## GitHub Action：PR 自动评论
 

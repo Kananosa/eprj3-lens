@@ -41,6 +41,17 @@ eprj3-lens review
 
 没装到 PATH 时把 `eprj3-lens` 换成 `node ./src/cli.js`。显式比对两个工程文件、验收表、模型记录等细节见 [docs/details.md](docs/details.md)。
 
+## 桌面 GUI（Tauri）
+
+`gui-tauri/` 是 Tauri v2 桌面壳子：选工程目录后点按钮存基线/评审/更新基线，HTML 报告嵌在窗口里。它**不打包 Node**（打包会让安装包涨到几十 MB），运行时调用系统 PATH 里的 Node.js 18+ 跑随包附带的 CLI，所以机器上要有 Node。构建需要 Rust 工具链：
+
+```bash
+cd gui-tauri
+npm install
+npm run dev     # 开发运行
+npm run build   # 打包安装包
+```
+
 ## License
 
 AGPL-3.0-only，见 [LICENSE](LICENSE)。

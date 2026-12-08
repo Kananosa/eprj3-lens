@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EPRJ3 Lens</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>EPRJ3 Lens</h1>
+<div class="sub">嘉立创EDA工程语义 Diff 与 AI 评审助手 · 桌面 GUI（调用系统 Node，不打包 Node）</div>
+
+<div class="card">
+  <div class="dir-row">
+    <button id="btn-pick">选择工程目录</button>
+    <span id="dir-label">还没选工程目录</span>
+  </div>
+  <div id="status">选好工程目录后，这里显示基线状态。</div>
+  <div class="buttons">
+    <button id="btn-init" disabled>① 首次：存基线</button>
+    <button id="btn-review" class="primary" disabled>② 评审当前版</button>
+    <button id="btn-snapshot" disabled>更新基线</button>
+  </div>
+  <div class="hint">前置：嘉立创EDA桌面版已运行并登录、工程已打开（MCP 没开时程序会自动拉起）；系统 PATH 里有 Node.js 18+。<br>
+  首次点「存基线」；之后每次改完工程点「评审当前版」；评审通过后点「更新基线」把当前版存为新基线。</div>
+</div>
+
+<div class="card" id="log-card" hidden><p id="log"></p></div>
+<iframe id="report" title="评审报告" sandbox="allow-scripts" hidden></iframe>
+
+<div id="confirm-backdrop" hidden>
+  <div id="confirm-box" role="alertdialog" aria-modal="true">
+    <p id="confirm-text"></p>
+    <div class="buttons">
+      <button id="confirm-yes" class="primary">继续</button>
+      <button id="confirm-no">取消</button>
+    </div>
+  </div>
+</div>
+
+<script src="main.js"></script>
+</body>
+</html>

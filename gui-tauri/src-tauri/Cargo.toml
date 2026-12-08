@@ -1,0 +1,18 @@
+[package]
+name = "eprj3-lens-gui"
+version = "0.1.0"
+description = "EPRJ3 Lens 桌面 GUI（Tauri 壳子，调用系统 Node 跑现有 CLI）"
+edition = "2021"
+
+[lib]
+name = "eprj3_lens_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
