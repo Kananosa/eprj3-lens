@@ -43,7 +43,7 @@ eprj3-lens review
 
 ## 桌面 GUI（Tauri）
 
-`gui-tauri/` 是 Tauri v2 桌面壳子：选工程目录后点按钮存基线/评审/更新基线，HTML 报告嵌在窗口里。它**不打包 Node**（打包会让安装包涨到几十 MB），运行时调用系统 PATH 里的 Node.js 18+ 跑随包附带的 CLI，所以机器上要有 Node。构建需要 Rust 工具链：
+`gui-tauri/` 是 Tauri v2 桌面壳子：选工程目录后点按钮存基线/评审/更新基线；也能填 git 仓库地址（https/ssh/本地路径）拉取 commit 树，点两个 commit 直接比对。HTML 报告嵌在窗口里。它**不打包 Node**（打包会让安装包涨到几十 MB），运行时调用系统 PATH 里的 Node.js 18+ 跑随包附带的 CLI，所以机器上要有 Node。构建需要 Rust 工具链：
 
 ```bash
 cd gui-tauri

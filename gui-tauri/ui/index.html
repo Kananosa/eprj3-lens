@@ -26,6 +26,24 @@
   首次点「存基线」；之后每次改完工程点「评审当前版」；评审通过后点「更新基线」把当前版存为新基线。</details>
 </div>
 
+<div class="card">
+  <div class="git-title">Git 仓库比对</div>
+  <div class="git-row">
+    <input id="git-address" type="text" placeholder="仓库地址：https://… / git@… / 本地路径" autocomplete="off" spellcheck="false">
+    <button id="btn-git-load">拉取</button>
+  </div>
+  <div id="git-hint">填地址点「拉取」，在 commit 树上点两个点即自动比对（自动按旧 → 新）。</div>
+  <div id="git-tree" hidden></div>
+  <details class="hint"><summary>手动填 ref</summary>
+    <div class="git-row refs">
+      <input id="git-old" type="text" value="HEAD~1" autocomplete="off" spellcheck="false">
+      <span>→</span>
+      <input id="git-new" type="text" value="HEAD" autocomplete="off" spellcheck="false">
+      <button id="btn-git-diff">比对</button>
+    </div>
+  </details>
+</div>
+
 <div class="card" id="log-card" hidden><p id="log"></p></div>
 <iframe id="report" title="评审报告" sandbox="allow-scripts" hidden></iframe>
 
