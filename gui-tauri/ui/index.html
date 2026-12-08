@@ -5,57 +5,61 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EPRJ3 Lens</title>
 <link rel="stylesheet" href="style.css">
+<script src="material.bundle.js"></script>
 </head>
 <body>
 <h1>EPRJ3 Lens</h1>
 <div class="sub">嘉立创EDA工程语义 Diff 与 AI 评审助手</div>
 
-<div class="card">
+<md-card type="elevated" class="card">
   <div class="dir-row">
-    <button id="btn-pick">选择工程目录</button>
+    <md-button id="btn-pick" color="tonal">选择工程目录</md-button>
     <span id="dir-label">还没选工程目录</span>
   </div>
   <div id="status">选好工程目录后，这里显示基线状态。</div>
   <div class="buttons">
-    <button id="btn-init" disabled>① 首次：存基线</button>
-    <button id="btn-review" class="primary" disabled>② 评审当前版</button>
-    <button id="btn-snapshot" disabled>更新基线</button>
+    <md-button id="btn-init" color="outlined" disabled>① 首次：存基线</md-button>
+    <md-button id="btn-review" color="filled" disabled>② 评审当前版</md-button>
+    <md-button id="btn-snapshot" color="outlined" disabled>更新基线</md-button>
   </div>
   <details class="hint"><summary>使用说明</summary>
   前置：嘉立创EDA桌面版已运行并登录、工程已打开（MCP 没开时程序会自动拉起）；系统 PATH 里有 Node.js 18+。<br>
   首次点「存基线」；之后每次改完工程点「评审当前版」；评审通过后点「更新基线」把当前版存为新基线。</details>
-</div>
+</md-card>
 
-<div class="card">
+<md-card type="elevated" class="card">
   <div class="git-title">Git 仓库比对</div>
   <div class="git-row">
-    <input id="git-address" type="text" placeholder="仓库地址：https://… / git@… / 本地路径" autocomplete="off" spellcheck="false">
-    <button id="btn-git-load">拉取</button>
+    <md-text-field id="git-address" color="outlined" label="仓库地址"
+      placeholder="https://… / git@… / 本地路径" autocomplete="off" spellcheck="false"></md-text-field>
+    <md-button id="btn-git-load" color="filled">拉取</md-button>
   </div>
   <div id="git-hint">填地址点「拉取」，在 commit 树上点两个点即自动比对（自动按旧 → 新）。</div>
   <div id="git-tree" hidden></div>
   <details class="hint"><summary>手动填 ref</summary>
     <div class="git-row refs">
-      <input id="git-old" type="text" value="HEAD~1" autocomplete="off" spellcheck="false">
+      <md-text-field id="git-old" color="outlined" label="旧 ref" value="HEAD~1" autocomplete="off" spellcheck="false"></md-text-field>
       <span>→</span>
-      <input id="git-new" type="text" value="HEAD" autocomplete="off" spellcheck="false">
-      <button id="btn-git-diff">比对</button>
+      <md-text-field id="git-new" color="outlined" label="新 ref" value="HEAD" autocomplete="off" spellcheck="false"></md-text-field>
+      <md-button id="btn-git-diff" color="tonal">比对</md-button>
     </div>
   </details>
-</div>
+</md-card>
 
-<div class="card" id="log-card" hidden><p id="log"></p></div>
+<md-card type="filled" class="card" id="log-card" hidden>
+  <md-progress id="busy-progress" type="linear" indeterminate hidden></md-progress>
+  <p id="log"></p>
+</md-card>
 <iframe id="report" title="评审报告" sandbox="allow-scripts" hidden></iframe>
 
-<div id="confirm-backdrop" hidden>
-  <div id="confirm-box" role="alertdialog" aria-modal="true">
-    <p id="confirm-text"></p>
-    <div class="buttons">
-      <button id="confirm-yes" class="primary">继续</button>
-      <button id="confirm-no">取消</button>
-    </div>
+<md-dialog id="confirm-dialog" type="alert">
+  <div slot="headline">确认</div>
+  <div slot="content" id="confirm-text"></div>
+  <div slot="actions">
+    <md-button id="confirm-no" color="text">取消</md-button>
+    <md-button id="confirm-yes" color="filled">继续</md-button>
   </div>
-</div>
+</md-dialog>
 
 <script src="main.js"></script>
 </body>

@@ -1,80 +1,132 @@
-:root { color-scheme: light dark; }
-body {
-  font-family: system-ui, "Noto Sans CJK SC", sans-serif;
-  margin: 0; padding: 20px;
-  background: #f6f3ec; color: #26221c;
+/* Material Design 3 颜色 token（紫色种子），深色跟随系统。字体用系统字体栈，离线可用。 */
+:root {
+  color-scheme: light dark;
+  --md-ref-typeface-brand: system-ui, "Noto Sans CJK SC", sans-serif;
+  --md-ref-typeface-plain: system-ui, "Noto Sans CJK SC", sans-serif;
+  --md-sys-color-primary: #6750a4;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #eaddff;
+  --md-sys-color-on-primary-container: #21005d;
+  --md-sys-color-secondary: #625b71;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #e8def8;
+  --md-sys-color-on-secondary-container: #1d192b;
+  --md-sys-color-tertiary: #7d5260;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #ffd8e4;
+  --md-sys-color-on-tertiary-container: #31111d;
+  --md-sys-color-error: #b3261e;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #f9dedc;
+  --md-sys-color-on-error-container: #410e0b;
+  --md-sys-color-background: #fef7ff;
+  --md-sys-color-on-background: #1d1b20;
+  --md-sys-color-surface: #fef7ff;
+  --md-sys-color-on-surface: #1d1b20;
+  --md-sys-color-surface-variant: #e7e0ec;
+  --md-sys-color-on-surface-variant: #49454f;
+  --md-sys-color-outline: #79747e;
+  --md-sys-color-outline-variant: #cac4d0;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f7f2fa;
+  --md-sys-color-surface-container: #f3edf7;
+  --md-sys-color-surface-container-high: #ece6f0;
+  --md-sys-color-surface-container-highest: #e6e0e9;
+  --md-sys-color-inverse-surface: #322f35;
+  --md-sys-color-inverse-on-surface: #f5eff7;
+  --md-sys-color-inverse-primary: #d0bcff;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
 }
 @media (prefers-color-scheme: dark) {
-  body { background: #1c1a17; color: #e8e2d6; }
-  .card, #confirm-box { background: #26231f !important; border-color: #3d3830 !important; }
+  :root {
+    --md-sys-color-primary: #d0bcff;
+    --md-sys-color-on-primary: #381e72;
+    --md-sys-color-primary-container: #4f378b;
+    --md-sys-color-on-primary-container: #eaddff;
+    --md-sys-color-secondary: #ccc2dc;
+    --md-sys-color-on-secondary: #332d41;
+    --md-sys-color-secondary-container: #4a4458;
+    --md-sys-color-on-secondary-container: #e8def8;
+    --md-sys-color-tertiary: #efb8c8;
+    --md-sys-color-on-tertiary: #633b48;
+    --md-sys-color-tertiary-container: #7d5260;
+    --md-sys-color-on-tertiary-container: #ffd8e4;
+    --md-sys-color-error: #f2b8b5;
+    --md-sys-color-on-error: #601410;
+    --md-sys-color-error-container: #8c1d18;
+    --md-sys-color-on-error-container: #f9dedc;
+    --md-sys-color-background: #141218;
+    --md-sys-color-on-background: #e6e0e9;
+    --md-sys-color-surface: #141218;
+    --md-sys-color-on-surface: #e6e0e9;
+    --md-sys-color-surface-variant: #49454f;
+    --md-sys-color-on-surface-variant: #cac4d0;
+    --md-sys-color-outline: #938f99;
+    --md-sys-color-outline-variant: #49454f;
+    --md-sys-color-surface-container-lowest: #0f0d13;
+    --md-sys-color-surface-container-low: #1d1b20;
+    --md-sys-color-surface-container: #211f26;
+    --md-sys-color-surface-container-high: #2b2930;
+    --md-sys-color-surface-container-highest: #36343b;
+    --md-sys-color-inverse-surface: #e6e0e9;
+    --md-sys-color-inverse-on-surface: #322f35;
+    --md-sys-color-inverse-primary: #6750a4;
+  }
 }
-h1 { font-size: 22px; margin: 0 0 4px; }
-.sub { font-size: 13px; opacity: .75; margin-bottom: 16px; }
-.card {
-  background: #fffdf8; border: 1px solid #ddd5c4;
-  border-radius: 12px; padding: 16px; margin-bottom: 16px;
+body {
+  font-family: var(--md-ref-typeface-plain);
+  margin: 0; padding: 20px;
+  background: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-background);
 }
-.dir-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-#dir-label { font-size: 13px; opacity: .8; word-break: break-all; }
-#status { font-size: 15px; margin-bottom: 14px; }
+h1 { font-size: 28px; font-weight: 500; margin: 0 0 4px; }
+.sub { font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 16px; }
+.card { display: block; padding: 16px; margin-bottom: 16px; border-radius: 12px; }
+.dir-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+#dir-label { font-size: 14px; color: var(--md-sys-color-on-surface-variant); word-break: break-all; }
+#status { font-size: 16px; margin-bottom: 14px; }
 .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
-button {
-  font-size: 16px; padding: 12px 20px; border-radius: 10px;
-  border: 1px solid #b8ab8f; background: transparent; color: inherit; cursor: pointer;
-}
-button.primary { background: #7a4a12; border-color: #7a4a12; color: #fff8ec; font-weight: 700; }
-button:disabled { opacity: .45; cursor: not-allowed; }
-.hint { font-size: 13px; opacity: .7; margin-top: 12px; line-height: 1.6; }
+.hint { font-size: 13px; color: var(--md-sys-color-on-surface-variant); margin-top: 12px; line-height: 1.6; }
 .hint summary { cursor: pointer; list-style: none; }
 .hint summary::-webkit-details-marker { display: none; }
 .hint summary::before { content: "▸ "; }
 .hint[open] summary::before { content: "▾ "; }
+#busy-progress { width: 100%; margin-bottom: 10px; }
 #log { white-space: pre-wrap; font-size: 14px; margin: 0; }
-#log.error { color: #c0392b; }
+#log.error { color: var(--md-sys-color-error); }
 iframe {
-  width: 100%; height: 72vh; border: 1px solid #ddd5c4;
-  border-radius: 12px; background: #fffdf8;
+  width: 100%; height: 72vh; border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px; background: var(--md-sys-color-surface);
 }
-#confirm-backdrop {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, .45);
-  display: flex; align-items: center; justify-content: center;
-}
-#confirm-backdrop[hidden] { display: none; }
-#confirm-box {
-  background: #fffdf8; border: 1px solid #ddd5c4; border-radius: 12px;
-  padding: 20px; max-width: 420px; margin: 20px;
-}
-#confirm-text { margin: 0 0 16px; font-size: 15px; line-height: 1.6; }
+#confirm-text { font-size: 15px; line-height: 1.6; }
 
-.git-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+.git-title { font-size: 16px; font-weight: 500; margin-bottom: 12px; }
 .git-row { display: flex; gap: 10px; align-items: center; }
-.git-row input {
-  flex: 1; min-width: 0; font-size: 14px; padding: 10px 12px;
-  border-radius: 10px; border: 1px solid #b8ab8f;
-  background: transparent; color: inherit;
-}
+.git-row md-text-field { flex: 1; min-width: 0; }
 .git-row.refs { margin-top: 10px; }
-.git-row.refs input { flex: 0 1 160px; }
-#git-hint { font-size: 13px; opacity: .7; margin-top: 10px; }
+.git-row.refs md-text-field { flex: 0 1 180px; }
+#git-hint { font-size: 13px; color: var(--md-sys-color-on-surface-variant); margin-top: 10px; }
 #git-tree {
   margin-top: 12px; max-height: 46vh; overflow: auto;
-  border: 1px solid #ddd5c4; border-radius: 10px; padding: 8px 10px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px; padding: 8px 10px;
+  background: var(--md-sys-color-surface-container-low);
 }
-@media (prefers-color-scheme: dark) { #git-tree { border-color: #3d3830; } }
 .git-line {
   display: flex; gap: 8px; align-items: baseline; white-space: nowrap;
   font-family: ui-monospace, "Noto Sans Mono CJK SC", monospace;
-  font-size: 13px; line-height: 1.7; padding: 1px 6px; border-radius: 6px;
+  font-size: 13px; line-height: 1.7; padding: 1px 6px; border-radius: 8px;
 }
 .git-line.commit { cursor: pointer; }
-.git-line.commit:hover { background: rgba(122, 74, 18, .12); }
-.git-line.selected { background: rgba(122, 74, 18, .28); }
+.git-line.commit:hover { background: var(--md-sys-color-surface-container-high); }
+.git-line.selected { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 .git-graph { opacity: .75; }
-.git-dot { color: #7a4a12; font-weight: 700; }
-.git-line.selected .git-dot { color: #c0392b; }
+.git-dot { color: var(--md-sys-color-primary); font-weight: 700; }
+.git-line.selected .git-dot { color: var(--md-sys-color-error); }
 .git-badge {
   font-size: 11px; padding: 0 6px; border-radius: 8px;
-  background: #7a4a12; color: #fff8ec; font-weight: 700;
+  background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); font-weight: 700;
 }
 .git-subject { overflow: hidden; text-overflow: ellipsis; }
 .git-meta { opacity: .65; font-size: 12px; }

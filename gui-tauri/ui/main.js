@@ -1,4 +1,4 @@
-// EPRJ3 Lens Tauri GUI 前端：零构建，只调 Rust 侧白名单命令。
+// EPRJ3 Lens Tauri GUI 前端：Material Design 3 组件，只调 Rust 侧白名单命令。
 const invoke = window.__TAURI__.core.invoke;
 
 const dirLabel = document.getElementById('dir-label');
@@ -15,6 +15,7 @@ let busy = false;
 
 function setBusy(value) {
   busy = value;
+  document.getElementById('busy-progress').hidden = !busy;
   for (const button of actionButtons) button.disabled = busy || !projectDir;
   document.getElementById('btn-pick').disabled = busy;
   document.getElementById('btn-git-load').disabled = busy;
@@ -27,20 +28,22 @@ function showLog(text, isError = false) {
   logEl.className = isError ? 'error' : '';
 }
 
-// webview 里 window.confirm 不可靠（部分平台不弹窗），用自带确认框。
+// webview 里 window.confirm 不可靠（部分平台不弹窗），用 Material 对话框。
 function confirmDialog(text) {
   return new Promise((resolve) => {
-    const backdrop = document.getElementById('confirm-backdrop');
+    const dialog = document.getElementById('confirm-dialog');
     document.getElementById('confirm-text').textContent = text;
-    backdrop.hidden = false;
     const done = (value) => {
-      backdrop.hidden = true;
+      dialog.removeEventListener('close', onClose);
       document.getElementById('confirm-yes').onclick = null;
       document.getElementById('confirm-no').onclick = null;
       resolve(value);
     };
-    document.getElementById('confirm-yes').onclick = () => done(true);
-    document.getElementById('confirm-no').onclick = () => done(false);
+    const onClose = () => done(dialog.returnValue === 'yes');
+    dialog.addEventListener('close', onClose);
+    document.getElementById('confirm-yes').onclick = () => dialog.close('yes');
+    document.getElementById('confirm-no').onclick = () => dialog.close('no');
+    dialog.show();
   });
 }
 

@@ -53,6 +53,7 @@ jobs:
 
       # 仓库里没有 package-lock.json / Cargo.lock（本地生成物，不入库），
       # 所以用 npm install 而非 npm ci，Cargo 依赖在构建时解析。
+      # Material 组件 bundle 由 tauri.conf.json 的 beforeBuildCommand（npm run bundle）生成。
       - name: Install frontend dependencies
         working-directory: gui-tauri
         run: npm install

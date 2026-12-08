@@ -43,7 +43,7 @@ eprj3-lens review  # 改完工程后：自动导出、比对、复核、出报�
 
 评审通过后 `eprj3-lens review --update-baseline` 把当前版存为新基线。
 
-工程已进 git 时也可直接 `eprj3-lens diff HEAD~1 HEAD` 比两个 commit，加 `--format html --out report.html` 出高亮报告。不想敲命令就 `eprj3-lens gui`，浏览器里点按钮操作；桌面版 GUI 在 `gui-tauri/`（Tauri v2，不打包 Node，调用系统 Node；构建需 Rust 工具链，`cd gui-tauri && npm install && npm run dev`）。
+工程已进 git 时也可直接 `eprj3-lens diff HEAD~1 HEAD` 比两个 commit，加 `--format html --out report.html` 出高亮报告。不想敲命令就 `eprj3-lens gui`，浏览器里点按钮操作；桌面版 GUI 在 `gui-tauri/`（Tauri v2 + Material Design 3 界面，不打包 Node，调用系统 Node；构建需 Rust 工具链，`cd gui-tauri && npm install && npm run dev`）。
 
 PR 自动评论示例 workflow 在 [examples/github-action/](examples/github-action/eprj3-lens-pr-comment.yml)。显式比对两个工程文件、验收表、模型记录等细节见 [docs/details.md](docs/details.md)。
 

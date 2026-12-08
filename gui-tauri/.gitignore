@@ -1,3 +1,6 @@
 node_modules/
 src-tauri/target/
 src-tauri/gen/
+ui/material.bundle.js
+package-lock.json
+src-tauri/Cargo.lock

@@ -1,1 +1,40 @@
-{"$schema":"https://schema.tauri.app/config/2","app":{"security":{"csp":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' data: blob:"},"windows":[{"height":820,"label":"main","minHeight":560,"minWidth":760,"title":"EPRJ3 Lens","width":1100}],"withGlobalTauri":true},"build":{"frontendDist":"../ui"},"bundle":{"active":true,"category":"DeveloperTool","icon":["icons/icon.png"],"longDescription":"改完工程点一下，看清器件参数、封装、BOM、网络改名/改接、PCB 位置变化，并自动跑 DRC、网表、BOM 复核。不打包 Node，需要系统 PATH 里有 Node.js 18+。","resources":{"../../src":"src"},"shortDescription":"嘉立创EDA工程语义 Diff 与 AI 评审助手","targets":"all"},"identifier":"com.kananosa.eprj3-lens","productName":"EPRJ3 Lens","version":"0.1.0"}
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' data: blob:"
+    },
+    "windows": [
+      {
+        "height": 820,
+        "label": "main",
+        "minHeight": 560,
+        "minWidth": 760,
+        "title": "EPRJ3 Lens",
+        "width": 1100
+      }
+    ],
+    "withGlobalTauri": true
+  },
+  "build": {
+    "frontendDist": "../ui",
+    "beforeDevCommand": "npm run bundle",
+    "beforeBuildCommand": "npm run bundle"
+  },
+  "bundle": {
+    "active": true,
+    "category": "DeveloperTool",
+    "icon": [
+      "icons/icon.png"
+    ],
+    "longDescription": "改完工程点一下，看清器件参数、封装、BOM、网络改名/改接、PCB 位置变化，并自动跑 DRC、网表、BOM 复核。不打包 Node，需要系统 PATH 里有 Node.js 18+。",
+    "resources": {
+      "../../src": "src"
+    },
+    "shortDescription": "嘉立创EDA工程语义 Diff 与 AI 评审助手",
+    "targets": "all"
+  },
+  "identifier": "com.kananosa.eprj3-lens",
+  "productName": "EPRJ3 Lens",
+  "version": "0.1.0"
+}

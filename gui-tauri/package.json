@@ -1,1 +1,19 @@
-{"description":"EPRJ3 Lens Tauri GUI（不打包 Node，调用系统 PATH 里的 node）","devDependencies":{"@tauri-apps/cli":"^2.0.0"},"name":"eprj3-lens-gui","private":true,"scripts":{"build":"tauri build","dev":"tauri dev","tauri":"tauri"},"version":"0.1.0"}
+{
+  "description": "EPRJ3 Lens Tauri GUI（不打包 Node，调用系统 PATH 里的 node）",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "esbuild": "^0.28.2"
+  },
+  "name": "eprj3-lens-gui",
+  "private": true,
+  "scripts": {
+    "bundle": "esbuild ui/material.js --bundle --minify --format=iife --outfile=ui/material.bundle.js",
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "tauri": "tauri"
+  },
+  "version": "0.1.0",
+  "dependencies": {
+    "material": "github:appoxy/material#a592724ca8b284b1a084b27948c209dfb8bb6161"
+  }
+}

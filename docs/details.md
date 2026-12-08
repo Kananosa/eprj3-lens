@@ -134,7 +134,7 @@ npm test
 | 日常入口与报告形态 | 已完成 | `init` 存基线 + 无参数 `review`；HTML 高亮报告；本地网页 GUI 按钮操作 |
 | 可运行测试案例 | 已完成 | 上面 3 个案例可直接运行；`npm test` 23/23 通过 |
 | PR 自动评论 | 已完成（示例 workflow） | 复制到工程仓库后，PR 改动工程文件即贴语义 Diff 评论并原地更新；YAML 已本地解析校验，未在真实仓库跑过 |
-| 桌面 GUI（Tauri） | 已实机编译运行；git 树比对待复验 | `gui-tauri/` Tauri v2 零构建前端 + Rust 白名单命令，调用系统 Node 跑打包的 CLI；2026-12-08 在 ThinkCentre（CachyOS）上 `npm run dev` 编译运行成功，窗口/深色/折叠说明正常；其后新增填 git 仓库地址拉 commit 树、点两个 commit 自动比对，待实机复验 |
+| 桌面 GUI（Tauri） | 已实机编译运行；git 树比对待复验 | `gui-tauri/` Tauri v2 + Material Design 3 前端（esbuild 离线打包）+ Rust 白名单命令，调用系统 Node 跑打包的 CLI；2026-12-08 在 ThinkCentre（CachyOS）上 `npm run dev` 编译运行成功，窗口/深色/折叠说明正常；其后新增填 git 仓库地址拉 commit 树、点两个 commit 自动比对，待实机复验 |
 
 ## 模型记录
 
@@ -179,7 +179,7 @@ eprj3-lens gui --port 3210 --no-open
 
 ## 桌面 GUI（Tauri）
 
-`gui-tauri/` 是 Tauri v2 桌面壳子，前端零构建（纯 HTML/CSS/JS），Rust 后端只暴露白名单命令：选工程目录、读状态（`.eprj3-lens.json` + 基线时间 + 是否有报告）、读报告、跑 init/review/snapshot、列 git 仓库 commits、比对两个 commit。选好工程目录后点按钮即可，review 的 HTML 报告嵌在窗口下方。Git 比对：填仓库地址（https/ssh URL 或本地路径）点「拉取」，远程仓库 clone 到临时目录并缓存（同地址复用、地址变化重新 clone，本地路径直接读），下方展示 `git log --graph` 风格的 commit 树（短 SHA/提交信息/时间/作者/refs，最近 100 条）；点第一个 commit 选中、再点第二个即自动按旧→新比对出 HTML 报告，点已选中的取消；也可展开「手动填 ref」填 HEAD~1/HEAD 之类比对。地址与 ref 都做字符集校验防 git 参数注入（拒绝以 `-` 开头、ext:: 等传输协议）。
+`gui-tauri/` 是 Tauri v2 桌面壳子，前端用 Material Design 3 Web Components（[appoxy/material](https://github.com/appoxy/material)，Apache-2.0，material-web 的 fork）：按钮/卡片/文本框/对话框/进度条为 md-* 组件，commit 树保留自定义渲染套 M3 颜色 token，深色跟随系统，字体用系统字体栈。组件依赖在 `gui-tauri/package.json`（固定 commit），构建时 esbuild 打包成 `ui/material.bundle.js`（约 350KB，gzip 约 62KB，不入库），运行时离线加载、不走 CDN；`npm run dev`/`npm run build` 经 Tauri beforeDev/beforeBuildCommand 自动打包，Rust 后端只暴露白名单命令：选工程目录、读状态（`.eprj3-lens.json` + 基线时间 + 是否有报告）、读报告、跑 init/review/snapshot、列 git 仓库 commits、比对两个 commit。选好工程目录后点按钮即可，review 的 HTML 报告嵌在窗口下方。Git 比对：填仓库地址（https/ssh URL 或本地路径）点「拉取」，远程仓库 clone 到临时目录并缓存（同地址复用、地址变化重新 clone，本地路径直接读），下方展示 `git log --graph` 风格的 commit 树（短 SHA/提交信息/时间/作者/refs，最近 100 条）；点第一个 commit 选中、再点第二个即自动按旧→新比对出 HTML 报告，点已选中的取消；也可展开「手动填 ref」填 HEAD~1/HEAD 之类比对。地址与 ref 都做字符集校验防 git 参数注入（拒绝以 `-` 开头、ext:: 等传输协议）。
 
 取舍：**不打包 Node**。把 Node 二进制塞进安装包会让包涨到几十 MB、装完 130MB+；壳子改为运行时 spawn 系统 PATH 里的 `node`，跑随包附带（Tauri resources）的 `src/cli.js`。代价是机器上必须有 Node.js 18+ 且在 PATH 里，没有时界面会明确报错。图标目前是占位图，正式发布前用 `npm run tauri icon <源图>` 生成全套。
 
@@ -192,7 +192,7 @@ npm run dev     # 开发运行
 npm run build   # 打包安装包
 ```
 
-当前状态：2026-12-08 已在 ThinkCentre（CachyOS）实机编译运行；git 树比对为其后新增，待实机复验。
+当前状态：2026-12-08 已在 ThinkCentre（CachyOS）实机编译运行；git 树比对与 Material Design 3 界面为其后新增，待实机复验。
 
 发版：`.github/workflows/release.yml` 在 push `v*` tag 时自动构建 Windows / macOS（universal）/ Linux 三平台 GUI 安装包并发布到 GitHub Release；也可手动 workflow_dispatch 只构建、产物进 workflow artifacts。仓库不入库 `package-lock.json`/`Cargo.lock`，CI 用 `npm install`。安装包未签名（macOS 未公证），且不打包 Node，下载后需系统 PATH 里有 Node.js 18+。
 
