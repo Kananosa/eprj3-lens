@@ -134,7 +134,7 @@ npm test
 | 日常入口与报告形态 | 已完成 | `init` 存基线 + 无参数 `review`；HTML 高亮报告；本地网页 GUI 按钮操作 |
 | 可运行测试案例 | 已完成 | 上面 3 个案例可直接运行；`npm test` 23/23 通过 |
 | PR 自动评论 | 已完成（示例 workflow） | 复制到工程仓库后，PR 改动工程文件即贴语义 Diff 评论并原地更新；YAML 已本地解析校验，未在真实仓库跑过 |
-| 桌面 GUI（Tauri） | 壳子已搭，未实机编译验证 | `gui-tauri/` Tauri v2 零构建前端 + Rust 白名单命令，调用系统 Node 跑打包的 CLI；配置/JS 语法已校验，待有 Rust 工具链的机器编译运行确认 |
+| 桌面 GUI（Tauri） | 已实机编译运行 | `gui-tauri/` Tauri v2 零构建前端 + Rust 白名单命令，调用系统 Node 跑打包的 CLI；2026-12-08 在 ThinkCentre（CachyOS）上 `npm run dev` 编译运行成功，窗口/深色/折叠说明正常 |
 
 ## 模型记录
 
