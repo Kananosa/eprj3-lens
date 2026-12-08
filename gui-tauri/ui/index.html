@@ -8,7 +8,7 @@
 </head>
 <body>
 <h1>EPRJ3 Lens</h1>
-<div class="sub">嘉立创EDA工程语义 Diff 与 AI 评审助手 · 桌面 GUI（调用系统 Node，不打包 Node）</div>
+<div class="sub">嘉立创EDA工程语义 Diff 与 AI 评审助手</div>
 
 <div class="card">
   <div class="dir-row">
@@ -21,8 +21,9 @@
     <button id="btn-review" class="primary" disabled>② 评审当前版</button>
     <button id="btn-snapshot" disabled>更新基线</button>
   </div>
-  <div class="hint">前置：嘉立创EDA桌面版已运行并登录、工程已打开（MCP 没开时程序会自动拉起）；系统 PATH 里有 Node.js 18+。<br>
-  首次点「存基线」；之后每次改完工程点「评审当前版」；评审通过后点「更新基线」把当前版存为新基线。</div>
+  <details class="hint"><summary>使用说明</summary>
+  前置：嘉立创EDA桌面版已运行并登录、工程已打开（MCP 没开时程序会自动拉起）；系统 PATH 里有 Node.js 18+。<br>
+  首次点「存基线」；之后每次改完工程点「评审当前版」；评审通过后点「更新基线」把当前版存为新基线。</details>
 </div>
 
 <div class="card" id="log-card" hidden><p id="log"></p></div>

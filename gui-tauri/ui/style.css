@@ -25,6 +25,10 @@ button {
 button.primary { background: #7a4a12; border-color: #7a4a12; color: #fff8ec; font-weight: 700; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 .hint { font-size: 13px; opacity: .7; margin-top: 12px; line-height: 1.6; }
+.hint summary { cursor: pointer; list-style: none; }
+.hint summary::-webkit-details-marker { display: none; }
+.hint summary::before { content: "▸ "; }
+.hint[open] summary::before { content: "▾ "; }
 #log { white-space: pre-wrap; font-size: 14px; margin: 0; }
 #log.error { color: #c0392b; }
 iframe {
