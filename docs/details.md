@@ -93,7 +93,7 @@ cd eprj3-lens
 npm run demo
 ```
 
-预期：输出 Markdown 报告，变更总数 15（高 3 / 中 6 / 低 6），包含网络改名、R7.2 改接到 GND、器件参数/封装/BOM 变化、PCB 移动/旋转/换层/删除；EDA CLI 复核标为未运行。
+预期：输出 Markdown 报告，变更总数 8（高 2 / 中 4 / 低 2），包含网络改名、R7.2 改接到 GND、器件参数/封装变化（BOM 行变化合并说明）、PCB 移动/旋转/换层/删除；报告按器件与 PCB 布局/网络等分组；EDA CLI 复核标为未运行。
 
 ### 案例 2：查看单个工程语义模型
 
@@ -132,7 +132,7 @@ npm test
 | BOM 导出复核 | 已完成 | 555 原工程与副本真实导出 BOM（各 16 行/21 器件），交叉核对确认 R7 100kΩ→47kΩ 的 BOM 行增删；C3 仅改 Supplier Footprint 属性，导出 BOM 未变，如实未报 |
 | 异常与无语义变化处理 | 已完成 MVP | 自动化测试 |
 | 日常入口与报告形态 | 已完成 | `init` 存基线 + 无参数 `review`；HTML 高亮报告；本地网页 GUI 按钮操作 |
-| 可运行测试案例 | 已完成 | 上面 3 个案例可直接运行；`npm test` 23/23 通过 |
+| 可运行测试案例 | 已完成 | 上面 3 个案例可直接运行；`npm test` 24/24 通过 |
 | PR 自动评论 | 已完成（示例 workflow） | 复制到工程仓库后，PR 改动工程文件即贴语义 Diff 评论并原地更新；YAML 已本地解析校验，未在真实仓库跑过 |
 | 桌面 GUI（Tauri） | 已实机编译运行；git 树比对待复验 | `gui-tauri/` Tauri v2 + Material Design 3 前端（esbuild 离线打包）+ Rust 白名单命令，调用系统 Node 跑打包的 CLI；2026-12-08 在 ThinkCentre（CachyOS）上 `npm run dev` 编译运行成功，窗口/深色/折叠说明正常；其后新增填 git 仓库地址拉 commit 树、点两个 commit 自动比对，待实机复验 |
 

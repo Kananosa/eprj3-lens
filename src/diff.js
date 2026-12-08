@@ -81,6 +81,7 @@ function diffComponents(oldModel, newModel, items) {
     for (const component of removed) {
       items.push({
         category: kind === 'pcb' ? 'pcb.removed' : 'component.removed',
+        source: kind,
         severity: 'medium',
         subject: componentSubject(component),
         summary: `${label} ${componentSubject(component)} 被删除`,
@@ -91,6 +92,7 @@ function diffComponents(oldModel, newModel, items) {
     for (const component of added) {
       items.push({
         category: kind === 'pcb' ? 'pcb.added' : 'component.added',
+        source: kind,
         severity: 'medium',
         subject: componentSubject(component),
         summary: `${label} ${componentSubject(component)} 被新增`,
@@ -159,6 +161,7 @@ function diffComponents(oldModel, newModel, items) {
       if (changes.length > 0) {
         items.push({
           category: 'component.changed',
+          source: kind,
           severity: 'medium',
           subject,
           summary: `${label} ${subject} 发生变化：${changes.map((change) => `${change.field} ${display(change.before)} → ${display(change.after)}`).join('；')}`,
@@ -432,6 +435,173 @@ function diffGenericRecords(oldModel, newModel, items) {
   }
 }
 
+// 同一物理改动只报一条：原理图与 PCB 是同一器件的两面，
+// 网络改名会被引脚推断和端点集合各检出一次，标签计数是改接的影子，
+// BOM 行增删是器件值/增删的影子。合并时把信息写全，不丢细节。
+function mergeItems(items) {
+  const dropped = new Set();
+  const bySubjectCategory = (category) => {
+    const map = new Map();
+    for (const item of items) {
+      if (item.category !== category || dropped.has(item)) continue;
+      if (!map.has(item.subject)) map.set(item.subject, []);
+      map.get(item.subject).push(item);
+    }
+    return map;
+  };
+
+  // 器件属性变化：原理图+PCB 同位号合并，字段去重；
+  // 两侧原值不同（如 PCB 带容差后缀）时在条目里注明。
+  for (const group of bySubjectCategory('component.changed').values()) {
+    if (group.length < 2) continue;
+    const [head, ...rest] = group;
+    const sources = new Set(group.map((item) => item.source).filter(Boolean));
+    const fields = new Map();
+    for (const item of group) {
+      for (const change of item.changes ?? []) {
+        const existing = fields.get(change.field);
+        if (!existing) {
+          fields.set(change.field, { ...change, sources: [item.source].filter(Boolean) });
+        } else {
+          existing.sources.push(item.source);
+          if (!same(existing.before, change.before)) {
+            existing.alsoBefore = { ...(existing.alsoBefore ?? {}), [item.source]: change.before };
+          }
+          if (!same(existing.after, change.after)) {
+            existing.alsoAfter = { ...(existing.alsoAfter ?? {}), [item.source]: change.after };
+          }
+          // 原理图侧的值更干净，优先展示
+          if (item.source === 'schematic') {
+            existing.before = change.before;
+            existing.after = change.after;
+          }
+        }
+      }
+    }
+    const changes = [...fields.values()];
+    const where = sources.has('schematic') && sources.has('pcb')
+      ? '（原理图+PCB）'
+      : sources.has('pcb') ? '（PCB）' : sources.has('schematic') ? '（原理图）' : '';
+    const describeChange = (change) => {
+      let text = `${change.field} ${display(change.before)} → ${display(change.after)}`;
+      const notes = [];
+      for (const [source, value] of Object.entries(change.alsoBefore ?? {})) {
+        if (!same(value, change.before)) notes.push(`${source === 'pcb' ? 'PCB' : '原理图'}原值 ${display(value)}`);
+      }
+      for (const [source, value] of Object.entries(change.alsoAfter ?? {})) {
+        if (!same(value, change.after)) notes.push(`${source === 'pcb' ? 'PCB' : '原理图'}新值 ${display(value)}`);
+      }
+      if (notes.length) text += `（${notes.join('，')}）`;
+      return text;
+    };
+    head.summary = `器件 ${head.subject} 发生变化${where}：${changes.map(describeChange).join('；')}`;
+    head.before = Object.fromEntries(changes.map((change) => [change.field, change.before]));
+    head.after = Object.fromEntries(changes.map((change) => [change.field, change.after]));
+    head.changes = changes;
+    head.source = [...sources].join('+');
+    for (const item of rest) dropped.add(item);
+  }
+
+  // 器件新增/删除：原理图与 PCB 同步增删只报一条；
+  // 只有 PCB 侧（如 LED3 只删 PCB）保留原类别，凸显未同步。
+  for (const [schCategory, pcbCategory, verb] of [
+    ['component.added', 'pcb.added', '被新增'],
+    ['component.removed', 'pcb.removed', '被删除'],
+  ]) {
+    const pcbBySubject = bySubjectCategory(pcbCategory);
+    for (const item of items) {
+      if (item.category !== schCategory || dropped.has(item)) continue;
+      const pcbItem = (pcbBySubject.get(item.subject) ?? []).find((entry) => !dropped.has(entry));
+      if (!pcbItem) continue;
+      item.summary = `器件 ${item.subject} ${verb}（原理图+PCB）`;
+      item.source = 'schematic+pcb';
+      if (verb === '被新增') item.after = { schematic: item.after, pcb: pcbItem.after };
+      else item.before = { schematic: item.before, pcb: pcbItem.before };
+      dropped.add(pcbItem);
+    }
+  }
+
+  // 网络改名：引脚推断与端点集合双检出合并，保留端点清单。
+  for (const group of bySubjectCategory('net.renamed').values()) {
+    if (group.length < 2) continue;
+    const withEndpoints = group.find((item) => item.summary.includes('引脚端点集合不变')) ?? group[0];
+    const [before, after] = withEndpoints.subject.split(' → ');
+    const endpoints = withEndpoints.before?.schEndpoints ?? withEndpoints.before?.endpoints ?? [];
+    withEndpoints.summary = `网络 ${before} 改名为 ${after}，连接端点集合不变${endpoints.length ? `（${endpoints.join(', ')}）` : ''}`;
+    for (const item of group) if (item !== withEndpoints) dropped.add(item);
+  }
+
+  // 标签计数变化若已有同名网络的改接/增删条目，并入其说明。
+  for (const item of items) {
+    if (item.category !== 'net.label-changed' || dropped.has(item)) continue;
+    const host = items.find((entry) => entry !== item && !dropped.has(entry)
+      && entry.subject === item.subject
+      && ['net.rewired', 'net.added', 'net.removed'].includes(entry.category));
+    if (!host) continue;
+    host.summary += `；原理图标签数量从 ${item.before.schLabels} 变为 ${item.after.schLabels}`;
+    dropped.add(item);
+  }
+
+  // BOM 行变化若位号增减全能归因到器件变化/增删，并入器件条目说明；
+  // 归因不了的保留独立 BOM 条目。原始行存 mergedBom 供导出 BOM 交叉核对。
+  const componentItems = new Map();
+  for (const item of items) {
+    if (dropped.has(item)) continue;
+    if (['component.changed', 'component.added', 'component.removed', 'pcb.added', 'pcb.removed'].includes(item.category)) {
+      if (!componentItems.has(item.subject)) componentItems.set(item.subject, item);
+    }
+  }
+  for (const item of items) {
+    if (!item.category.startsWith('bom.') || dropped.has(item)) continue;
+    const beforeRefdes = item.before?.refdes ?? [];
+    const afterRefdes = item.after?.refdes ?? [];
+    const left = beforeRefdes.filter((refdes) => !afterRefdes.includes(refdes));
+    const joined = afterRefdes.filter((refdes) => !beforeRefdes.includes(refdes));
+    const delta = [...left, ...joined];
+    if (delta.length === 0 || !delta.every((refdes) => componentItems.has(refdes))) continue;
+    let first = true;
+    for (const refdes of delta) {
+      const host = componentItems.get(refdes);
+      const note = item.category === 'bom.added'
+        ? `BOM 行新增：${item.subject}（位号 ${afterRefdes.join(', ')}）`
+        : item.category === 'bom.removed'
+          ? `BOM 行删除：${item.subject}（原位号 ${beforeRefdes.join(', ')}）`
+          : `BOM 行 ${item.subject} 位号从 ${beforeRefdes.join(', ')} 变为 ${afterRefdes.join(', ')}`;
+      host.summary += `；${note}`;
+      if (first) {
+        host.mergedBom = [...(host.mergedBom ?? []), {
+          category: item.category, subject: item.subject, before: item.before, after: item.after,
+        }];
+        first = false;
+      }
+    }
+    dropped.add(item);
+  }
+
+  // 其他记录按类型合并（同一类记录在原理图/PCB 文档各报一遍）。
+  const recordGroups = new Map();
+  for (const item of items) {
+    if (item.category !== 'records.changed' || dropped.has(item)) continue;
+    const type = item.changes?.type;
+    if (!type) continue;
+    if (!recordGroups.has(type)) recordGroups.set(type, []);
+    recordGroups.get(type).push(item);
+  }
+  for (const [type, group] of recordGroups) {
+    if (group.length < 2) continue;
+    const [head, ...rest] = group;
+    const total = group.reduce(
+      (sum, item) => sum + item.changes.added.length + item.changes.removed.length + item.changes.changed.length, 0,
+    );
+    head.subject = type;
+    head.summary = `${type} 记录变化 ${total} 条（${group.map((item) => `${item.changes.document} 新增 ${item.changes.added.length}、删除 ${item.changes.removed.length}、修改 ${item.changes.changed.length}`).join('；')}）`;
+    head.changes = { type, documents: group.map((item) => item.changes) };
+    for (const item of rest) dropped.add(item);
+  }
+
+  return items.filter((item) => !dropped.has(item));
+}
+
 function buildChecklist(items) {
   const checklist = [];
   const categories = new Set(items.map((item) => item.category));
@@ -458,6 +628,9 @@ export function diffModels(oldModel, newModel) {
   diffNets(oldModel, newModel, items, explainedSchNets);
   diffBom(oldModel, newModel, items);
   diffGenericRecords(oldModel, newModel, items);
+  const merged = mergeItems(items);
+  items.length = 0;
+  items.push(...merged);
 
   items.sort((a, b) => (
     SEVERITY_ORDER[b.severity] - SEVERITY_ORDER[a.severity]

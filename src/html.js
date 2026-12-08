@@ -2,6 +2,8 @@
 // 改过的器件高亮、移动画箭头、删除打叉、新增标绿；点清单条目图上闪烁。
 // 无第三方依赖、无外部资源，离线可打开。
 
+import { groupItems } from './groups.js';
+
 const SEVERITY_LABEL = { high: '高', medium: '中', low: '低' };
 
 function escapeHtml(value) {
@@ -116,15 +118,24 @@ export function renderHtml(result) {
     ...(result.board?.old?.components ?? []).map((c) => c.refdes),
     ...(result.board?.new?.components ?? []).map((c) => c.refdes),
   ]);
-  const itemRows = result.items.length === 0
-    ? '<li class="empty">未发现语义变化。</li>'
-    : result.items.map((item) => {
-      const onBoard = boardRefdes.has(item.subject);
-      return `<li class="item severity-${item.severity}${onBoard ? ' on-board' : ''}" data-refdes="${escapeHtml(item.subject)}" tabindex="0">
+  const renderItem = (item) => {
+    const onBoard = boardRefdes.has(item.subject);
+    return `<li class="item severity-${item.severity}${onBoard ? ' on-board' : ''}" data-refdes="${escapeHtml(item.subject)}" tabindex="0">
         <span class="badge">${item.id}</span><span class="sev">${SEVERITY_LABEL[item.severity]}</span>
         <span class="summary">${escapeHtml(item.summary)}</span>
         <span class="category">${escapeHtml(item.category)}</span>
       </li>`;
+  };
+  const itemRows = result.items.length === 0
+    ? '<p class="empty">未发现语义变化。</p>'
+    : groupItems(result.items).map((group) => {
+      const hasHigh = group.items.some((item) => item.severity === 'high');
+      const subgroups = group.subgroups.map((subgroup) => {
+        const rows = `<ul class="items">${subgroup.items.map(renderItem).join('\n')}</ul>`;
+        if (subgroup.items.length < 2) return rows;
+        return `<details class="subgroup" open><summary>${escapeHtml(subgroup.subject)}（${subgroup.items.length} 项）</summary>${rows}</details>`;
+      }).join('\n');
+      return `<details class="group" ${hasHigh ? 'open' : ''}><summary>${escapeHtml(group.label)}（${group.items.length} 项）</summary>${subgroups}</details>`;
     }).join('\n');
   const checklist = result.checklist.map((entry) => `<li>${escapeHtml(entry)}</li>`).join('\n');
   const verificationText = result.verification.status === 'not-run'
@@ -174,6 +185,11 @@ export function renderHtml(result) {
   @keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
   .flash { animation: flash .45s ease-in-out 4; }
   .empty { opacity: .7; }
+  details.group { margin-bottom: 10px; }
+  details.group > summary { font-weight: 700; font-size: 15px; cursor: pointer; padding: 6px 2px; }
+  details.subgroup { margin: 4px 0 8px 10px; }
+  details.subgroup > summary { font-family: ui-monospace, monospace; font-size: 13px; cursor: pointer; padding: 3px 2px; opacity: .85; }
+  details.subgroup ul.items { margin-top: 6px; }
   .checklist { font-size: 14px; }
 </style>
 </head>
@@ -183,9 +199,7 @@ export function renderHtml(result) {
 变更 ${result.summary.total} 项（高 ${result.summary.high} / 中 ${result.summary.medium} / 低 ${result.summary.low}）· ${verificationText}</div>
 <div class="layout">
   <div class="list">
-    <ul class="items">
 ${itemRows}
-    </ul>
     <h2>复核清单</h2>
     <ul class="checklist">
 ${checklist}

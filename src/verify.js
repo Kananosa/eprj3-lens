@@ -155,7 +155,7 @@ export function crossCheckNets(items, verification) {
           ? `网表中 ${after} 端点与旧版 ${before} 完全一致（${newNets[after].join(', ')}），且新版无 ${before}`
           : '网表端点与改名结论不一致，请人工核对',
       });
-    } else if (item.category === 'net.label-changed' || item.category === 'net.rewired') {
+    } else if (['net.label-changed', 'net.rewired', 'net.added', 'net.removed'].includes(item.category)) {
       const name = item.subject;
       const before = oldNets[name];
       const after = newNets[name];
@@ -227,7 +227,12 @@ export function crossCheckBom(items, verification) {
     ? `${line.designators.join(', ')}（${line.value ?? line.comment ?? ''} / ${line.footprint ?? ''}${line.supplierPart ? ` / ${line.supplierPart}` : ''}）`
     : '(无)');
 
-  for (const item of items) {
+  // BOM 条目可能已合并进器件条目（mergedBom），一并交叉核对
+  const bomItems = items.flatMap((item) => [
+    ...(item.category.startsWith('bom.') ? [item] : []),
+    ...(item.mergedBom ?? []).map((merged) => ({ ...merged, id: item.id })),
+  ]);
+  for (const item of bomItems) {
     if (item.category === 'bom.removed' && item.before) {
       const inOld = findByRefdes(oldLines, item.before.refdes);
       const inNew = findByRefdes(newLines, item.before.refdes);

@@ -1,3 +1,5 @@
+import { groupItems } from './groups.js';
+
 const SEVERITY_LABEL = { high: '高', medium: '中', low: '低' };
 const CHECK_STATUS_LABEL = { confirmed: '已确认', contradicted: '与网表不一致', unverified: '未确认' };
 
@@ -49,11 +51,17 @@ export function renderMarkdown(result) {
   if (result.items.length === 0) {
     lines.push('未发现语义变化。', '');
   } else {
-    for (const item of result.items) {
-      lines.push(`- **[${item.id}] [${SEVERITY_LABEL[item.severity]}] ${item.summary}**`);
-      lines.push(`  - 类型：\`${item.category}\``);
+    for (const group of groupItems(result.items)) {
+      lines.push(`### ${group.label}（${group.items.length} 项）`, '');
+      for (const subgroup of group.subgroups) {
+        if (subgroup.items.length > 1) lines.push(`#### ${subgroup.subject}（${subgroup.items.length} 项）`, '');
+        for (const item of subgroup.items) {
+          lines.push(`- **[${item.id}] [${SEVERITY_LABEL[item.severity]}] ${item.summary}**`);
+          lines.push(`  - 类型：\`${item.category}\``);
+        }
+        lines.push('');
+      }
     }
-    lines.push('');
   }
 
   lines.push(...renderVerification(result.verification));

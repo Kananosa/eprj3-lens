@@ -18,8 +18,10 @@ test('识别器件、BOM、网络和 PCB 语义变化', async () => {
   const categories = new Set(result.items.map((item) => item.category));
 
   assert.ok(categories.has('component.changed'));
-  assert.ok(categories.has('bom.added'));
-  assert.ok(categories.has('bom.removed'));
+  // BOM 行变化能归因到器件变化时合并进器件条目，不再单独报
+  assert.ok(!categories.has('bom.added'));
+  assert.ok(!categories.has('bom.removed'));
+  assert.ok(result.items.some((item) => item.summary.includes('BOM 行新增：4.7k / 0603')));
   assert.ok(categories.has('net.renamed'));
   assert.ok(categories.has('net.rewired'));
   assert.ok(categories.has('pcb.moved'));
@@ -30,7 +32,7 @@ test('识别器件、BOM、网络和 PCB 语义变化', async () => {
   // 原理图器件是原地变化，不能因为记录重排被误报为新增+删除。
   assert.ok(!categories.has('component.added'));
   assert.ok(!categories.has('component.removed'));
-  assert.ok(result.items.some((item) => item.summary.includes('原理图器件 C4') && item.summary.includes('0603 → 0805')));
+  assert.ok(result.items.some((item) => item.summary.includes('器件 C4 发生变化（原理图+PCB）') && item.summary.includes('0603 → 0805')));
   assert.ok(!result.items.some((item) => item.subject === 'U1'));
   assert.ok(result.items.some((item) => item.category === 'net.renamed' && item.severity === 'high'));
   assert.ok(result.items.every((item) => /^D\d{3}$/.test(item.id)));
@@ -159,9 +161,10 @@ test('原理图网络标签计数变化被报告（改名/改接痕迹）', asyn
   await writeFile(newFile, make('TIMING_NODE'), 'utf8');
 
   const result = await diffProjects(oldFile, newFile);
-  const labelItems = result.items.filter((item) => item.category === 'net.label-changed');
-  assert.ok(labelItems.some((item) => item.subject === 'TIMING' && item.summary.includes('2 变为 0')));
-  assert.ok(labelItems.some((item) => item.subject === 'TIMING_NODE' && item.summary.includes('0 变为 2')));
+  // 标签计数并入同名网络的删除/新增条目，不再单独报
+  assert.ok(!result.items.some((item) => item.category === 'net.label-changed'));
+  assert.ok(result.items.some((item) => item.subject === 'TIMING' && item.summary.includes('标签数量从 2 变为 0')));
+  assert.ok(result.items.some((item) => item.subject === 'TIMING_NODE' && item.summary.includes('标签数量从 0 变为 2')));
 });
 
 test('EDA CLI 复核：网表交叉核对确认改名与改接', async () => {
@@ -592,6 +595,24 @@ test('HTML 高亮报告：左清单右板图，增删移改标记齐全', async 
   assert.match(html, /class="item severity-\w+ on-board" data-refdes="C4"/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.match(html, /复核清单/);
+});
+
+import { renderMarkdown } from '../src/index.js';
+
+test('重复项合并与报告分组：同一改动只报一条，按类/器件分组', async () => {
+  const result = await diffProjects(base, changed);
+  // 改名双检出、原理图/PCB 同器件、BOM 影子合并后 15 → 8
+  assert.equal(result.summary.total, 8);
+  assert.equal(result.items.filter((item) => item.category === 'net.renamed').length, 1);
+  assert.equal(result.items.filter((item) => item.category === 'component.changed' && item.subject === 'C4').length, 1);
+  const markdown = renderMarkdown(result);
+  assert.match(markdown, /### 器件与 PCB 布局（\d+ 项）/);
+  assert.match(markdown, /### 网络变化（\d+ 项）/);
+  assert.match(markdown, /#### C4（\d+ 项）/);
+  const html = renderHtml(result);
+  assert.match(html, /<details class="group"/);
+  assert.match(html, /器件与 PCB 布局（\d+ 项）/);
+  assert.match(html, /<details class="subgroup"/);
 });
 
 import { createGuiServer } from '../src/index.js';
