@@ -196,6 +196,10 @@ npm run build   # 打包安装包
 
 发版：`.github/workflows/release.yml` 在 push `v*` tag 时自动构建 Windows / macOS（universal）/ Linux 三平台 GUI 安装包并发布到 GitHub Release；也可手动 workflow_dispatch 只构建、产物进 workflow artifacts。仓库不入库 `package-lock.json`/`Cargo.lock`，CI 用 `npm install`。安装包未签名（macOS 未公证），且不打包 Node，下载后需系统 PATH 里有 Node.js 18+。
 
+## 桌面 GUI（Flutter）
+
+`gui-flutter/` 是 Flutter 版桌面 GUI，与 Tauri 版并存、功能对等，为新主推：界面组件用 Flutter 官方 Material 3（`useMaterial3` + `ColorScheme.fromSeed`），底部悬浮 nav bar 用 [prism_ui](https://github.com/chen08209/prism_ui)（GPL-3.0，固定 0.1.3）的 `NavigationDock`，四页：评审、Git 比对、设置（主题跟随系统/浅/深并持久化、Node 检测）、关于。后端逻辑移植自 Tauri 版 Rust 白名单命令：Dart 直接 spawn 系统 Node 跑 CLI、git clone/log/diff、地址/ref 校验防注入（规则一致）。CLI 附带方式：构建前 `dart tool/copy_cli.dart` 把 `src/*.js` 拷进 `assets/cli/` 打进 Flutter assets（不入库），运行时释放到临时目录执行，开发期 assets 未就位时回退仓库 `../src/cli.js`，也可用 `EPRJ3_LENS_CLI` 指定。HTML 报告写临时文件并在系统浏览器打开（不用 webview 插件，三平台可靠）。桌面 runner（linux/windows/macos 目录）不入库，首次 `flutter create --platforms=linux,windows,macos .` 生成，见 gui-flutter/README.md。发版：`.github/workflows/release-flutter.yml` 与 Tauri 版并行，打 `v*` tag 构建三平台包附到同一 Release。当前状态：2026-12-08 新增，VM 无 Flutter 工具链，未实机编译，待 ThinkCentre 首编复验。
+
 ## GitHub Action：PR 自动评论
 
 工程仓库里放一份 workflow，PR 改动工程文件时自动把语义 Diff 贴到 PR 评论：

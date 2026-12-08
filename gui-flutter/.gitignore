@@ -1,0 +1,11 @@
+.dart_tool/
+.packages
+build/
+pubspec.lock
+assets/cli/*.js
+# flutter create 生成的桌面 runner 不入库，构建前生成
+linux/
+windows/
+macos/
+*.iml
+.idea/

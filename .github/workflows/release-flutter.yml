@@ -1,0 +1,110 @@
+name: Release Flutter GUI
+
+# 与 Tauri 版 release.yml 并行：打 tag v* 自动构建三平台 Flutter GUI
+# 并把包附到同一个 GitHub Release；手动触发只出 workflow artifacts。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-flutter:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-22.04
+            target: linux
+          - platform: windows
+            os: windows-latest
+            target: windows
+          - platform: macos
+            os: macos-latest
+            target: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # 桌面 runner 不入库，CI 里生成；生成后恢复仓库版 main/pubspec，
+      # 防止 flutter create 覆盖。
+      - name: Generate desktop runners and bundle CLI
+        working-directory: gui-flutter
+        shell: bash
+        run: |
+          cp lib/main.dart /tmp/main.dart.bak
+          cp pubspec.yaml /tmp/pubspec.yaml.bak
+          flutter create --platforms=linux,windows,macos --project-name eprj3_lens_gui .
+          cp /tmp/main.dart.bak lib/main.dart
+          cp /tmp/pubspec.yaml.bak pubspec.yaml
+          flutter pub get
+          dart tool/copy_cli.dart
+
+      - name: Build Flutter GUI
+        working-directory: gui-flutter
+        run: flutter build ${{ matrix.target }} --release
+
+      - name: Package bundle
+        shell: bash
+        run: |
+          mkdir -p dist
+          case "${{ matrix.platform }}" in
+            linux)
+              tar -czf dist/eprj3-lens-flutter-linux.tar.gz -C gui-flutter/build/linux/x64/release bundle
+              ;;
+            windows)
+              cd gui-flutter/build/windows/x64/runner/Release
+              7z a -tzip "$GITHUB_WORKSPACE/dist/eprj3-lens-flutter-windows.zip" . >/dev/null
+              ;;
+            macos)
+              cd gui-flutter/build/macos/Build/Products/Release
+              zip -qry "$GITHUB_WORKSPACE/dist/eprj3-lens-flutter-macos.zip" *.app
+              ;;
+          esac
+          ls -lh dist
+
+      - name: Upload bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: eprj3-lens-flutter-${{ matrix.platform }}
+          if-no-files-found: error
+          path: dist/*
+
+  release-flutter:
+    needs: build-flutter
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all bundles
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Attach to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**/*
+          body: |
+            EPRJ3 Lens 桌面 GUI（Flutter 版，prism_ui NavigationDock）：Windows / macOS / Linux。
+
+            **前置：系统 PATH 里需要 Node.js 18+**——GUI 不打包 Node，运行时调用系统 Node 跑随包附带的 CLI。日常使用还需嘉立创EDA桌面版已运行并登录。
+
+            安装包未做代码签名：Windows 可能弹 SmartScreen 提示，macOS 未签名/未公证，首次打开需在「系统设置 → 隐私与安全性」里放行。
