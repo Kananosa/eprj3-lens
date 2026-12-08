@@ -47,6 +47,8 @@ eprj3-lens review  # 改完工程后：自动导出、比对、复核、出报�
 
 PR 自动评论示例 workflow 在 [examples/github-action/](examples/github-action/eprj3-lens-pr-comment.yml)。显式比对两个工程文件、验收表、模型记录等细节见 [docs/details.md](docs/details.md)。
 
+桌面 GUI 安装包在 [GitHub Releases](https://github.com/Kananosa/eprj3-lens/releases) 下载（Windows / macOS universal / Linux，未签名）；下载后仍需系统 PATH 里有 Node.js 18+。发版方式：打 `v*` tag 即自动构建三平台包并发布 Release。
+
 ## 配置说明
 
 | 变量名 | 默认值 | 说明 |

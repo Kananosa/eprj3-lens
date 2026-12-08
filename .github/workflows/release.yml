@@ -1,0 +1,108 @@
+name: Release GUI
+
+# 打 tag v* 自动构建三平台 GUI 安装包并发布到 GitHub Release；
+# 手动触发只构建并上传 workflow artifacts，不建 Release。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-22.04
+            args: ""
+            rust-targets: ""
+          - platform: windows
+            os: windows-latest
+            args: ""
+            rust-targets: ""
+          - platform: macos-universal
+            os: macos-latest
+            args: "--target universal-apple-darwin"
+            rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: gui-tauri/src-tauri
+
+      # 仓库里没有 package-lock.json / Cargo.lock（本地生成物，不入库），
+      # 所以用 npm install 而非 npm ci，Cargo 依赖在构建时解析。
+      - name: Install frontend dependencies
+        working-directory: gui-tauri
+        run: npm install
+
+      # 仓库里只有占位 icon.png；Windows 打包要 .ico、macOS 要 .icns，
+      # CI 里由源图生成全套图标并写进 tauri.conf.json（仅 runner 内，不回写仓库）。
+      - name: Generate platform icons
+        working-directory: gui-tauri
+        shell: bash
+        run: |
+          npx tauri icon src-tauri/icons/icon.png
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.icon=['icons/32x32.png','icons/128x128.png','icons/128x128@2x.png','icons/icon.icns','icons/icon.ico'];fs.writeFileSync(p,JSON.stringify(c,null,2))"
+
+      - name: Build GUI bundle
+        working-directory: gui-tauri
+        run: npm run build -- ${{ matrix.args }}
+
+      - name: Upload bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: eprj3-lens-gui-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            gui-tauri/src-tauri/target/**/release/bundle/**/*.msi
+            gui-tauri/src-tauri/target/**/release/bundle/**/*.exe
+            gui-tauri/src-tauri/target/**/release/bundle/**/*.dmg
+            gui-tauri/src-tauri/target/**/release/bundle/**/*.AppImage
+            gui-tauri/src-tauri/target/**/release/bundle/**/*.deb
+            gui-tauri/src-tauri/target/**/release/bundle/**/*.rpm
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all bundles
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**/*
+          body: |
+            EPRJ3 Lens 桌面 GUI（Tauri）安装包：Windows / macOS（universal）/ Linux。
+
+            **前置：系统 PATH 里需要 Node.js 18+**——GUI 不打包 Node，运行时调用系统 Node 跑随包附带的 CLI；没有 Node 时界面会明确报错。日常使用还需嘉立创EDA桌面版已运行并登录。
+
+            安装包未做代码签名：Windows 可能弹 SmartScreen 提示，macOS 未签名/未公证，首次打开需在「系统设置 → 隐私与安全性」里放行。

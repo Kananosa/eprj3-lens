@@ -194,6 +194,8 @@ npm run build   # 打包安装包
 
 当前状态：2026-12-08 已在 ThinkCentre（CachyOS）实机编译运行；git 树比对为其后新增，待实机复验。
 
+发版：`.github/workflows/release.yml` 在 push `v*` tag 时自动构建 Windows / macOS（universal）/ Linux 三平台 GUI 安装包并发布到 GitHub Release；也可手动 workflow_dispatch 只构建、产物进 workflow artifacts。仓库不入库 `package-lock.json`/`Cargo.lock`，CI 用 `npm install`。安装包未签名（macOS 未公证），且不打包 Node，下载后需系统 PATH 里有 Node.js 18+。
+
 ## GitHub Action：PR 自动评论
 
 工程仓库里放一份 workflow，PR 改动工程文件时自动把语义 Diff 贴到 PR 评论：
