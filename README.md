@@ -15,6 +15,8 @@ npx github:Kananosa/eprj3-lens review  # 之后每次改完工程
 
 也可以 clone 后 `npm link` 把 `eprj3-lens` 命令装到 PATH。
 
+若 npm 配置禁用了 git 包（报 `EALLOWGIT`），给 npx 加上 `--allow-git=all`：`npx --allow-git=all github:Kananosa/eprj3-lens init`。
+
 ## 用法
 
 前置：嘉立创EDA桌面版已运行并登录、工程已打开；MCP 没开时程序会自动拉起。
